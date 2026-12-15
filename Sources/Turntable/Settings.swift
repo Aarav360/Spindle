@@ -16,6 +16,24 @@ enum SceneChoice: String, CaseIterable {
     }
 }
 
+/// Settings that can also be shown as shortcuts in the menu bar menu.
+enum MenuShortcut: String, CaseIterable, Identifiable {
+    case scene, lyrics, songCard, hideIcons, displays, openAtLogin
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .scene: return "Scene"
+        case .lyrics: return "Lyrics"
+        case .songCard: return "Show song on the card"
+        case .hideIcons: return "Hide desktop icons and widgets"
+        case .displays: return "Displays"
+        case .openAtLogin: return "Open at login"
+        }
+    }
+}
+
 enum LyricsStyle: String, CaseIterable {
     case off, subtitles, wall
 
@@ -58,6 +76,13 @@ final class Settings {
     var hideDesktopIcons: Bool {
         get { defaults.bool(forKey: "hideDesktopIcons") }
         set { defaults.set(newValue, forKey: "hideDesktopIcons") }
+    }
+
+    /// Which settings the menu bar menu shows as shortcuts. None by default: the menu is
+    /// just the song, Settings… and Quit.
+    var menuShortcuts: Set<MenuShortcut> {
+        get { Set((defaults.stringArray(forKey: "menuShortcuts") ?? []).compactMap(MenuShortcut.init(rawValue:))) }
+        set { defaults.set(newValue.map(\.rawValue).sorted(), forKey: "menuShortcuts") }
     }
 
     var lyrics: LyricsStyle {

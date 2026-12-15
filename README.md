@@ -48,10 +48,11 @@ current song's album art, and the stack on the right shows the last four songs p
   wallpaper) and well under 1% CPU while the record spins, lyrics included. The spin
   runs in Core Animation, so the app does no work per frame. It stops completely when windows
   cover the record, the display sleeps, the screen is locked, or the music is paused.
-- **Menu bar only.** No Dock icon. The menu has the current song and **Settings…** (⌘,), a
-  window with every option: the scene (picked from thumbnails), the song card, lyrics,
-  hiding desktop icons, displays and Open at Login. The same options are also in the menu as quick submenus, plus
-  links to Kaset and the macOS permission setting. Choices are remembered.
+- **Menu bar only.** No Dock icon. The menu is just the current song, **Settings…** (⌘,) and
+  Quit (plus a link to Kaset or the permission setting when needed). Settings has every
+  option: the scene (picked from thumbnails), the song card, lyrics, hiding desktop icons,
+  displays and Open at Login, and lets you pick any of them to show in the menu too as
+  one-click shortcuts. Choices are remembered.
 
 ## Requirements
 
@@ -83,7 +84,7 @@ open build/Turntable.app --args --demo playing        # fake song: try it withou
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # render the scene with live data to a PNG
 build/Turntable.app/Contents/MacOS/Turntable --demo playing --demo-song "Let It Be/The Beatles/243" \
     --scene late-night --lyrics wall --snapshot scene.png         # try a scene and lyrics without changing settings
-swift test                                             # 45 tests
+swift test                                             # 41 tests
 ```
 
 ## How it works

@@ -10,12 +10,17 @@ import TurntableCore
 ///
 /// With the rendered room, each window fills its screen. Animations freeze when the
 /// record can't be seen: when macOS reports the window fully covered, when app windows
-/// cover the record (checked every two seconds, only while music plays), when the
-/// displays sleep, and while the screen is locked.
+/// cover the record, when the displays sleep, and while the screen is locked.
+///
+/// "Covers the record" comes from a probe: a small, invisible, click-through window over
+/// the record, just above the scene. macOS tells us when it becomes hidden or visible, from
+/// what is really on screen, so it is right even when "show desktop" slides windows aside
+/// (the window list keeps reporting their old positions), and nothing is polled.
 @MainActor
 final class DesktopWindows {
     private struct Entry {
         let window: NSWindow
+        let probe: NSWindow        // over the record, to learn when it is covered
         let scene: any DesktopScene
         var covered: Bool          // macOS says the whole window is hidden
         var recordHidden = false   // app windows cover the record
@@ -24,8 +29,6 @@ final class DesktopWindows {
     private var entries: [Entry] = []
     private var displaysAsleep = false
     private var screenLocked = false
-    private var playing = false
-    private var coverTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var windowObservers: [NSObjectProtocol] = []   // one per window, dropped on rebuild
     private let floating: Bool
@@ -58,7 +61,6 @@ final class DesktopWindows {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 body(self)
-                self.updateCoverChecks()
                 self.updateFrozen()
             }
         })
@@ -66,7 +68,11 @@ final class DesktopWindows {
 
     /// Makes the windows again: after the scene, the chosen displays or the screens change.
     func rebuild(model: DisplayModel) {
-        entries.forEach { $0.window.orderOut(nil) }
+        for e in entries {
+            e.window.removeChildWindow(e.probe)
+            e.probe.orderOut(nil)
+            e.window.orderOut(nil)
+        }
         windowObservers.forEach(NotificationCenter.default.removeObserver)
         windowObservers = []
         let hidden = settings.hiddenDisplays
@@ -83,8 +89,6 @@ final class DesktopWindows {
     /// Show the model in every window.
     func apply(_ model: DisplayModel, animated: Bool) {
         for e in entries { e.scene.show(model, animated: animated) }
-        playing = model.nowPlaying?.state == .playing
-        updateCoverChecks()
     }
 
     private func makeEntry(for screen: NSScreen) -> Entry {
@@ -129,6 +133,17 @@ final class DesktopWindows {
         window.setFrame(frame, display: false)
         window.orderFrontRegardless()
 
+        let probe = NSWindow(contentRect: window.convertToScreen(scene.convert(scene.recordRect, to: nil)),
+                             styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
+        probe.isOpaque = false
+        probe.backgroundColor = .clear
+        probe.ignoresMouseEvents = true   // clicks fall through to the scene underneath
+        probe.hasShadow = false
+        probe.isReleasedWhenClosed = false
+        probe.level = window.level
+        probe.collectionBehavior = window.collectionBehavior
+        window.addChildWindow(probe, ordered: .above)
+
         windowObservers.append(NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
         ) { [weak self, weak window] _ in
@@ -139,66 +154,18 @@ final class DesktopWindows {
                 self.updateFrozen()
             }
         })
-        return Entry(window: window, scene: scene, covered: !window.occlusionState.contains(.visible))
-    }
-
-    // MARK: - Is the record covered?
-
-    /// Only worth checking while the record spins and someone could see it.
-    private func updateCoverChecks() {
-        let wanted = playing && !displaysAsleep && !screenLocked
-        if wanted, coverTimer != nil { return checkCovered() }
-        if wanted {
-            let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkCovered() }
+        windowObservers.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: probe, queue: .main
+        ) { [weak self, weak probe] _ in
+            MainActor.assumeIsolated {
+                guard let self, let probe,
+                      let i = self.entries.firstIndex(where: { $0.probe === probe }) else { return }
+                self.entries[i].recordHidden = !probe.occlusionState.contains(.visible)
+                self.updateFrozen()
             }
-            t.tolerance = 0.5
-            RunLoop.main.add(t, forMode: .common)
-            coverTimer = t
-            checkCovered()
-        } else if coverTimer != nil {
-            coverTimer?.invalidate()
-            coverTimer = nil
-            for i in entries.indices { entries[i].recordHidden = false }
-            updateFrozen()
-        }
-    }
-
-    private func checkCovered() {
-        let above = Self.windowRectsAbove()
-        let primaryHeight = NSScreen.screens.first?.frame.maxY ?? 0
-        for i in entries.indices {
-            let e = entries[i]
-            let inWindow = e.scene.convert(e.scene.recordRect, to: nil)
-            let onScreen = e.window.convertToScreen(inWindow)
-            let quartz = CGRect(x: onScreen.minX, y: primaryHeight - onScreen.maxY, width: onScreen.width, height: onScreen.height)
-            entries[i].recordHidden = Coverage.isCovered(quartz, by: above[e.window.windowNumber] ?? [])
-        }
-        updateFrozen()
-    }
-
-    /// For each of our windows, the frames of other apps' windows in front of it
-    /// (origin top left, as the window server reports them). No permission needed:
-    /// window positions are public; only titles and contents are protected.
-    private static func windowRectsAbove() -> [Int: [CGRect]] {
-        let me = ProcessInfo.processInfo.processIdentifier
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [:] }
-        // The list runs front to back, so every window before ours is in front of it.
-        var result: [Int: [CGRect]] = [:]
-        var inFront: [CGRect] = []
-        for info in list {
-            let number = info[kCGWindowNumber as String] as? Int ?? 0
-            if (info[kCGWindowOwnerPID as String] as? Int32) == me {
-                result[number] = inFront
-                continue
-            }
-            guard (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.5,
-                  let dict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: dict as CFDictionary),
-                  rect.width > 40, rect.height > 40 else { continue }
-            inFront.append(rect)
-        }
-        return result
+        })
+        return Entry(window: window, probe: probe, scene: scene, covered: !window.occlusionState.contains(.visible),
+                     recordHidden: !probe.occlusionState.contains(.visible))
     }
 
     private func updateFrozen() {

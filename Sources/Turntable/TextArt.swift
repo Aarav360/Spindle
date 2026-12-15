@@ -19,6 +19,25 @@ enum TextArt {
         return p
     }
 
+    /// The largest size from `largest` down to `smallest` at which `text` fits `width` in at most
+    /// `lines` lines without breaking a word; `smallest` if nothing larger does.
+    static func fittingSize(_ text: String, width: CGFloat, lines: Int, largest: CGFloat, smallest: CGFloat,
+                            font: (CGFloat) -> NSFont) -> CGFloat {
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        var size = largest
+        while size > smallest {
+            let f = font(size)
+            let widest = words.map { ($0 as NSString).size(withAttributes: [.font: f]).width }.max() ?? 0
+            let height = NSAttributedString(string: text, attributes: [.font: f, .paragraphStyle: paragraph(.center)])
+                .boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                              options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+            let lineHeight = NSLayoutManager().defaultLineHeight(for: f) * 0.95
+            if widest <= width && height <= lineHeight * CGFloat(lines) + 1 { return size }
+            size -= max(0.5, largest * 0.04)
+        }
+        return smallest
+    }
+
     /// Text laid out in `size` (pixels), on `background` (or transparent), centred vertically.
     static func image(_ text: NSAttributedString, size: CGSize, inset: CGFloat, background: CGColor?,
                       maxLines: Int = 0) -> CGImage? {
@@ -56,12 +75,20 @@ enum TextArt {
                 .font: NSFont.systemFont(ofSize: 7.5 * u, weight: .semibold), .kern: 1.6 * u,
                 .foregroundColor: faint, .paragraphStyle: paragraph(.center)]))
             s.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 4 * u)]))
+            // Long titles shrink to fit on two lines, long artists on one; words are never split.
+            let width = size.width - 20 * u
+            let titleSize = fittingSize(title, width: width, lines: 2, largest: 15 * u, smallest: 7 * u) {
+                serif($0, weight: .semibold)
+            }
             s.append(NSAttributedString(string: title, attributes: [
-                .font: serif(title.count > 26 ? 12 * u : 15 * u, weight: .semibold),
-                .foregroundColor: ink, .paragraphStyle: paragraph(.center)]))
+                .font: serif(titleSize, weight: .semibold),
+                .foregroundColor: ink, .paragraphStyle: paragraph(.center, lines: 0)]))
             if !artist.isEmpty {
+                let artistSize = fittingSize(artist, width: width, lines: 1, largest: 10.5 * u, smallest: 6.5 * u) {
+                    serif($0, italic: true)
+                }
                 s.append(NSAttributedString(string: "\n" + artist, attributes: [
-                    .font: serif(10.5 * u, italic: true), .foregroundColor: faint,
+                    .font: serif(artistSize, italic: true), .foregroundColor: faint,
                     .paragraphStyle: paragraph(.center)]))
             }
         }
@@ -70,8 +97,13 @@ enum TextArt {
 
     /// A lyric line as if painted on the wall, in `colour`.
     static func wallLyric(_ text: String, size: CGSize, colour: NSColor) -> CGImage? {
+        let inset = size.height * 0.08
+        let fontSize = fittingSize(text, width: size.width - 2 * inset, lines: 2,
+                                   largest: size.height * 0.21, smallest: size.height * 0.13) {
+            serif($0, weight: .medium, italic: true)
+        }
         let s = NSAttributedString(string: text, attributes: [
-            .font: serif(size.height * 0.21, weight: .medium, italic: true),
+            .font: serif(fontSize, weight: .medium, italic: true),
             .foregroundColor: colour, .paragraphStyle: paragraph(.center)])
         return image(s, size: size, inset: size.height * 0.08, background: nil)
     }

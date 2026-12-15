@@ -172,23 +172,3 @@ public struct ArmPlan: Equatable, Sendable {
         from <= to ? Array(from...to) : Array((to...from).reversed())
     }
 }
-
-public enum Coverage {
-    /// True when every point of a `samples` × `samples` grid over `rect` lies inside one of
-    /// `windows`. Cheap, and close enough: a sliver showing between two windows can be missed.
-    public static func isCovered(_ rect: CGRect, by windows: [CGRect], samples: Int = 5) -> Bool {
-        guard !rect.isEmpty, !windows.isEmpty else { return false }
-        let candidates = windows.filter { $0.intersects(rect) }
-        guard !candidates.isEmpty else { return false }
-        let n = max(samples, 2)
-        for i in 0..<n {
-            for j in 0..<n {
-                let p = CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(n - 1),
-                                y: rect.minY + rect.height * CGFloat(j) / CGFloat(n - 1))
-                // Points on the far edges count as inside a window that ends exactly there.
-                if !candidates.contains(where: { $0.insetBy(dx: -0.5, dy: -0.5).contains(p) }) { return false }
-            }
-        }
-        return true
-    }
-}

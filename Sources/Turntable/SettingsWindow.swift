@@ -71,6 +71,7 @@ final class SettingsModel {
     var songCard: Bool { didSet { settings.showSongCard = songCard; changed() } }
     var hidden: Set<String> { didSet { settings.hiddenDisplays = hidden; changed() } }
     var hideIcons: Bool { didSet { settings.hideDesktopIcons = hideIcons; changed() } }
+    var shortcuts: Set<MenuShortcut> { didSet { settings.menuShortcuts = shortcuts } }   // read when the menu opens
     var openAtLogin: Bool
     let canOpenAtLogin = Bundle.main.bundleURL.pathExtension == "app"
 
@@ -82,6 +83,7 @@ final class SettingsModel {
         songCard = settings.showSongCard
         hidden = settings.hiddenDisplays
         hideIcons = settings.hideDesktopIcons
+        shortcuts = settings.menuShortcuts
         openAtLogin = settings.launchesAtLogin
         displays = NSScreen.screens.map { Display(id: $0.stableID, name: $0.localizedName) }
         var thumbs: [String: NSImage] = [:]
@@ -107,6 +109,11 @@ final class SettingsModel {
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
+
+    /// Fits comfortably on a laptop screen.
+    static var height: CGFloat {
+        min(760, (NSScreen.main?.visibleFrame.height ?? 900) - 80)
+    }
 
     static let scenes: [(folder: String, title: String)] =
         SceneChoice.allCases.map { ($0.rawValue, $0.title) } + [("turntable-only", "On My Wallpaper")]
@@ -151,6 +158,24 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                          alignment: .leading, spacing: 8) {
+                    ForEach(MenuShortcut.allCases) { shortcut in
+                        Toggle(shortcut.title, isOn: Binding(
+                            get: { model.shortcuts.contains(shortcut) },
+                            set: { on in
+                                if on { model.shortcuts.insert(shortcut) } else { model.shortcuts.remove(shortcut) }
+                            }))
+                        .toggleStyle(.checkbox)
+                    }
+                }
+                .padding(.vertical, 2)
+                note("Also show these in the menu bar menu, to change them in one click. The menu always has the song playing, Settings… and Quit.")
+            } header: {
+                Text("Menu bar shortcuts")
+            }
+
             Section("General") {
                 Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
                     .disabled(!model.canOpenAtLogin)
@@ -163,8 +188,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 620)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 620, height: Self.height)   // scrolls when the content is taller
     }
 
     private func sceneCard(_ folder: String, _ title: String) -> some View {

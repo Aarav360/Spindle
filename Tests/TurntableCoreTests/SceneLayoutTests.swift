@@ -58,29 +58,6 @@ import Testing
     }
 }
 
-@Suite struct CoverageTests {
-    let record = CGRect(x: 100, y: 100, width: 200, height: 100)
-
-    @Test func oneBigWindowCovers() {
-        #expect(Coverage.isCovered(record, by: [CGRect(x: 0, y: 0, width: 1000, height: 1000)]))
-    }
-
-    @Test func twoWindowsSideBySideCover() {
-        let left = CGRect(x: 50, y: 50, width: 150, height: 300)
-        let right = CGRect(x: 200, y: 50, width: 150, height: 300)
-        #expect(Coverage.isCovered(record, by: [left, right]))
-    }
-
-    @Test func aPartlyVisibleRecordIsNotCovered() {
-        #expect(!Coverage.isCovered(record, by: [CGRect(x: 0, y: 0, width: 250, height: 1000)]))
-    }
-
-    @Test func noWindowsMeansVisible() {
-        #expect(!Coverage.isCovered(record, by: []))
-        #expect(!Coverage.isCovered(record, by: [CGRect(x: 900, y: 900, width: 10, height: 10)]))
-    }
-}
-
 @Suite struct SceneLayoutTests {
     let json = """
     {"version":1,"image":[1000,500],"plate":"plate.heic",

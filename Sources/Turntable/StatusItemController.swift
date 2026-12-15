@@ -1,8 +1,8 @@
 import AppKit
 import TurntableCore
 
-/// The menu bar icon and its menu. The menu is rebuilt each time it opens,
-/// so nothing updates in the background.
+/// The menu bar icon and its menu: the song, any shortcuts picked in Settings, Settings… and
+/// Quit. The menu is rebuilt each time it opens, so nothing updates in the background.
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     private let model: DisplayModel
@@ -41,68 +41,80 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             break
         }
         menu.addItem(.separator())
+
+        // Whichever shortcuts the user picked in Settings, in a fixed order.
+        let shortcuts = settings.menuShortcuts
+        let shown = MenuShortcut.allCases.filter(shortcuts.contains)
+        for shortcut in shown { menu.addItem(item(for: shortcut)) }
+        if !shown.isEmpty { menu.addItem(.separator()) }
+
         menu.addItem(action("Settings…", #selector(showSettings), key: ","))
         menu.addItem(.separator())
-
-        // Scene
-        let scenes = NSMenu()
-        for choice in SceneChoice.allCases {
-            let i = action(choice.title, #selector(pickScene(_:)))
-            i.representedObject = choice.rawValue
-            i.state = settings.showRoom && settings.scene == choice ? .on : .off
-            scenes.addItem(i)
-        }
-        scenes.addItem(.separator())
-        let wallpaper = action("Turntable Only, on My Wallpaper", #selector(toggleRoom))
-        wallpaper.state = settings.showRoom ? .off : .on
-        scenes.addItem(wallpaper)
-        menu.addItem(submenu("Scene", scenes))
-
-        // Lyrics
-        let lyrics = NSMenu()
-        for style in LyricsStyle.allCases {
-            let i = action(style.title, #selector(pickLyrics(_:)))
-            i.representedObject = style.rawValue
-            i.state = settings.lyrics == style ? .on : .off
-            if style == .wall && !settings.showRoom { i.title = "On the Wall (shows as subtitles here)" }
-            lyrics.addItem(i)
-        }
-        lyrics.addItem(.separator())
-        let credit = NSMenuItem(title: "Lyrics from LRCLIB (lrclib.net)", action: nil, keyEquivalent: "")
-        credit.isEnabled = false
-        lyrics.addItem(credit)
-        menu.addItem(submenu("Lyrics", lyrics))
-
-        let card = action("Show Song on the Card", #selector(toggleCard))
-        card.state = settings.showSongCard ? .on : .off
-        if !settings.showRoom { card.isEnabled = false }
-        menu.addItem(card)
-
-        let icons = action("Hide Desktop Icons and Widgets", #selector(toggleIcons))
-        icons.state = settings.hideDesktopIcons ? .on : .off
-        menu.addItem(icons)
-
-        // Displays
-        let displays = NSMenu()
-        let hidden = settings.hiddenDisplays
-        for screen in NSScreen.screens {
-            let i = action(screen.localizedName, #selector(toggleDisplay(_:)))
-            i.representedObject = screen.stableID
-            i.state = hidden.contains(screen.stableID) ? .off : .on
-            displays.addItem(i)
-        }
-        menu.addItem(submenu("Displays", displays))
-        menu.addItem(.separator())
-
-        let login = action("Open at Login", #selector(toggleLogin))
-        login.state = settings.launchesAtLogin ? .on : .off
-        if Bundle.main.bundleURL.pathExtension != "app" {
-            login.isEnabled = false
-            login.toolTip = "Only for the built app (scripts/build-app.sh)."
-        }
-        menu.addItem(login)
-        menu.addItem(.separator())
         menu.addItem(action("Quit Turntable", #selector(quit), key: "q"))
+    }
+
+    private func item(for shortcut: MenuShortcut) -> NSMenuItem {
+        switch shortcut {
+        case .scene:
+            let scenes = NSMenu()
+            for choice in SceneChoice.allCases {
+                let i = action(choice.title, #selector(pickScene(_:)))
+                i.representedObject = choice.rawValue
+                i.state = settings.showRoom && settings.scene == choice ? .on : .off
+                scenes.addItem(i)
+            }
+            scenes.addItem(.separator())
+            let wallpaper = action("Turntable Only, on My Wallpaper", #selector(toggleRoom))
+            wallpaper.state = settings.showRoom ? .off : .on
+            scenes.addItem(wallpaper)
+            return submenu("Scene", scenes)
+
+        case .lyrics:
+            let lyrics = NSMenu()
+            for style in LyricsStyle.allCases {
+                let i = action(style.title, #selector(pickLyrics(_:)))
+                i.representedObject = style.rawValue
+                i.state = settings.lyrics == style ? .on : .off
+                if style == .wall && !settings.showRoom { i.title = "On the Wall (shows as subtitles here)" }
+                lyrics.addItem(i)
+            }
+            lyrics.addItem(.separator())
+            let credit = NSMenuItem(title: "Lyrics from LRCLIB (lrclib.net)", action: nil, keyEquivalent: "")
+            credit.isEnabled = false
+            lyrics.addItem(credit)
+            return submenu("Lyrics", lyrics)
+
+        case .songCard:
+            let card = action("Show Song on the Card", #selector(toggleCard))
+            card.state = settings.showSongCard ? .on : .off
+            if !settings.showRoom { card.isEnabled = false }
+            return card
+
+        case .hideIcons:
+            let icons = action("Hide Desktop Icons and Widgets", #selector(toggleIcons))
+            icons.state = settings.hideDesktopIcons ? .on : .off
+            return icons
+
+        case .displays:
+            let displays = NSMenu()
+            let hidden = settings.hiddenDisplays
+            for screen in NSScreen.screens {
+                let i = action(screen.localizedName, #selector(toggleDisplay(_:)))
+                i.representedObject = screen.stableID
+                i.state = hidden.contains(screen.stableID) ? .off : .on
+                displays.addItem(i)
+            }
+            return submenu("Displays", displays)
+
+        case .openAtLogin:
+            let login = action("Open at Login", #selector(toggleLogin))
+            login.state = settings.launchesAtLogin ? .on : .off
+            if Bundle.main.bundleURL.pathExtension != "app" {
+                login.isEnabled = false
+                login.toolTip = "Only for the built app (scripts/build-app.sh)."
+            }
+            return login
+        }
     }
 
     private func action(_ title: String, _ selector: Selector, key: String = "") -> NSMenuItem {
