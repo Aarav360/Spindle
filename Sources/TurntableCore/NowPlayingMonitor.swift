@@ -1,0 +1,137 @@
+import Foundation
+
+/// How often to ask the player for its state.
+public enum PollPolicy {
+    public static let playing: TimeInterval = 1
+    public static let paused: TimeInterval = 5
+    public static let idle: TimeInterval = 5          // player open, nothing loaded
+    public static let notPermitted: TimeInterval = 30 // in case the user allows it in System Settings
+    public static let failed: TimeInterval = 5
+
+    /// `nil` means stop polling until the player is launched again.
+    public static func interval(for status: SourceStatus, nowPlaying: NowPlaying?) -> TimeInterval? {
+        switch status {
+        case .notRunning: return nil
+        case .notPermitted: return notPermitted
+        case .failed: return failed
+        case .connected:
+            switch nowPlaying?.state {
+            case .playing: return playing
+            case .paused: return paused
+            case nil: return idle
+            }
+        }
+    }
+}
+
+/// Polls the player on the main run loop, only as often as `PollPolicy` says, and
+/// calls `onChange` only when something visible changed.
+@MainActor
+public final class NowPlayingMonitor {
+    public private(set) var nowPlaying: NowPlaying?
+    public private(set) var status: SourceStatus = .notRunning
+    public var onChange: (@MainActor () -> Void)?
+
+    private let fetch: @Sendable () async throws -> String
+    private let isSourceRunning: @MainActor () -> Bool
+    private var timer: Timer?
+    private var inFlight = false
+    private var generation = 0
+
+    /// - Parameters:
+    ///   - fetch: returns the player-info JSON; runs off the main thread.
+    ///   - isSourceRunning: whether the player app is running (checked before each poll).
+    public init(
+        fetch: @escaping @Sendable () async throws -> String,
+        isSourceRunning: @escaping @MainActor () -> Bool
+    ) {
+        self.fetch = fetch
+        self.isSourceRunning = isSourceRunning
+    }
+
+    /// Poll now and keep polling. Call at launch and when the player launches.
+    public func start() {
+        Task { await refresh() }
+    }
+
+    /// Stop polling and clear the state. Call when the player quits.
+    public func sourceDidQuit() {
+        cancelTimer()
+        generation += 1
+        apply(nil, .notRunning)
+    }
+
+    public func stop() {
+        cancelTimer()
+        generation += 1
+    }
+
+    /// One poll. Returns the delay before the next one (`nil`: none scheduled).
+    @discardableResult
+    public func refresh() async -> TimeInterval? {
+        cancelTimer()
+        guard isSourceRunning() else {
+            apply(nil, .notRunning)
+            return nil
+        }
+        guard !inFlight else {
+            // A slow poll is still waiting on the player; try again shortly.
+            schedule(after: PollPolicy.playing)
+            return PollPolicy.playing
+        }
+        inFlight = true
+        let started = generation
+        var newStatus: SourceStatus
+        var newNowPlaying = nowPlaying
+        do {
+            let json = try await fetch()
+            newNowPlaying = try PlayerInfoParser.parse(json)
+            newStatus = .connected
+        } catch let error as KasetError {
+            switch error {
+            case .notRunning: newStatus = .notRunning; newNowPlaying = nil
+            case .notPermitted: newStatus = .notPermitted; newNowPlaying = nil
+            default: newStatus = .failed(String(describing: error))
+            }
+        } catch {
+            newStatus = .failed(String(describing: error))
+        }
+        inFlight = false
+        // The player quit (or stop() was called) while this poll was in flight.
+        guard started == generation else { return nil }
+
+        apply(newNowPlaying, newStatus)
+        var next = PollPolicy.interval(for: newStatus, nowPlaying: newNowPlaying)
+        // Just launched and not answering yet: keep trying while it is running.
+        if next == nil, isSourceRunning() { next = PollPolicy.failed }
+        if let next { schedule(after: next) }
+        return next
+    }
+
+    private func apply(_ np: NowPlaying?, _ newStatus: SourceStatus) {
+        let changed = newStatus != status
+            || (np == nil) != (nowPlaying == nil)
+            || (np.map { !$0.looksSame(as: nowPlaying) } ?? false)
+        nowPlaying = np
+        status = newStatus
+        if changed { onChange?() }
+    }
+
+    private func schedule(after interval: TimeInterval) {
+        let t = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { await self.refresh() }
+            }
+        }
+        // Let macOS batch this wake-up with others; saves energy.
+        t.tolerance = interval * 0.2
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func cancelTimer() {
+        timer?.invalidate()
+        timer = nil
+    }
+}

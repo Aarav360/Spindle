@@ -1,0 +1,182 @@
+import CoreGraphics
+import Foundation
+
+/// Where everything is in a rendered scene, as written by `art/scene/build_scene.py --export`.
+///
+/// Points are image coordinates from 0 to 1 with the origin at the top left, as Blender
+/// wrote them. Use the helpers to get pixel positions with the origin at the bottom left,
+/// which is what Core Animation on macOS uses.
+public struct SceneLayout: Codable, Sendable, Equatable {
+    public struct Record: Codable, Sendable, Equatable {
+        public var center: [Double]
+        public var outline: [[Double]]
+    }
+
+    public struct Sleeve: Codable, Sendable, Equatable {
+        public var name: String
+        /// The cover's top-left, top-right, bottom-right and bottom-left corners.
+        public var corners: [[Double]]
+        public var mask: String
+        /// Pixels: x, y, width, height, origin top left.
+        public var maskRect: [Int]
+    }
+
+    public struct Arm: Codable, Sendable, Equatable {
+        public struct Frame: Codable, Sendable, Equatable {
+            public var file: String
+            public var angle: Double
+        }
+        /// Pixels: x, y, width, height, origin top left. Every frame fills this rectangle.
+        public var rect: [Int]
+        public var frames: [Frame]
+        public var restAngle: Double
+        public var startAngle: Double
+        public var endAngle: Double
+    }
+
+    public var version: Int
+    public var image: [Int]
+    public var plate: String
+    public var record: Record
+    /// The label as a square in the record's plane: art top-left, top-right, bottom-right, bottom-left.
+    public var label: [[Double]]
+    public var secondsPerRevolution: Double
+    public var sleeves: [Sleeve]
+    public var arm: Arm
+    public var placeholderCovers: [String: String]
+
+    public var size: CGSize { CGSize(width: image[0], height: image[1]) }
+
+    /// A layout point in pixels, origin bottom left.
+    public func pixel(_ p: [Double]) -> CGPoint {
+        CGPoint(x: p[0] * size.width, y: (1 - p[1]) * size.height)
+    }
+
+    /// A layout rectangle (pixels, origin top left) with the origin moved to the bottom left.
+    public func pixelRect(_ r: [Int]) -> CGRect {
+        CGRect(x: r[0], y: image[1] - r[1] - r[3], width: r[2], height: r[3])
+    }
+
+    /// The box around the record, in pixels, origin bottom left.
+    public var recordRect: CGRect {
+        let pts = record.outline.map(pixel)
+        let xs = pts.map(\.x), ys = pts.map(\.y)
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+
+    public static func load(from url: URL) throws -> SceneLayout {
+        try JSONDecoder().decode(SceneLayout.self, from: Data(contentsOf: url))
+    }
+}
+
+/// A plane-to-plane perspective mapping, from four point pairs. Used to lay flat
+/// album art onto a sleeve or the record label as the camera sees it.
+public struct Homography: Equatable, Sendable {
+    /// Row-major 3×3 matrix; the last entry is 1.
+    public let m: [Double]
+
+    /// Maps each `from` point onto the matching `to` point. `nil` if three of the points line up.
+    public init?(from: [CGPoint], to: [CGPoint]) {
+        guard from.count == 4, to.count == 4 else { return nil }
+        // Eight equations in h11...h32 (h33 = 1):
+        //   h11 x + h12 y + h13 - h31 x u - h32 y u = u
+        //   h21 x + h22 y + h23 - h31 x v - h32 y v = v
+        var a = [[Double]]()
+        for (p, q) in zip(from, to) {
+            let (x, y, u, v) = (Double(p.x), Double(p.y), Double(q.x), Double(q.y))
+            a.append([x, y, 1, 0, 0, 0, -x * u, -y * u, u])
+            a.append([0, 0, 0, x, y, 1, -x * v, -y * v, v])
+        }
+        guard let h = Self.solve(a) else { return nil }
+        m = h + [1]
+    }
+
+    public func apply(_ p: CGPoint) -> CGPoint {
+        let (x, y) = (Double(p.x), Double(p.y))
+        let w = m[6] * x + m[7] * y + m[8]
+        return CGPoint(x: (m[0] * x + m[1] * y + m[2]) / w, y: (m[3] * x + m[4] * y + m[5]) / w)
+    }
+
+    /// Gaussian elimination with partial pivoting on an n × (n+1) augmented matrix.
+    private static func solve(_ input: [[Double]]) -> [Double]? {
+        var a = input
+        let n = a.count
+        for col in 0..<n {
+            guard let pivot = (col..<n).max(by: { abs(a[$0][col]) < abs(a[$1][col]) }),
+                  abs(a[pivot][col]) > 1e-12 else { return nil }
+            a.swapAt(col, pivot)
+            for row in 0..<n where row != col {
+                let f = a[row][col] / a[col][col]
+                if f == 0 { continue }
+                for k in col...n { a[row][k] -= f * a[col][k] }
+            }
+        }
+        return (0..<n).map { a[$0][n] / a[$0][$0] }
+    }
+}
+
+/// Which pre-rendered tonearm frame to show.
+public struct ArmPlan: Equatable, Sendable {
+    /// Arm angle in each frame, in degrees (the rest first, swinging toward the spindle).
+    public let angles: [Double]
+    public let restAngle: Double
+    public let startAngle: Double
+    public let endAngle: Double
+
+    public init(_ arm: SceneLayout.Arm) {
+        angles = arm.frames.map(\.angle)
+        restAngle = arm.restAngle
+        startAngle = arm.startAngle
+        endAngle = arm.endAngle
+    }
+
+    public init(angles: [Double], restAngle: Double, startAngle: Double, endAngle: Double) {
+        self.angles = angles
+        self.restAngle = restAngle
+        self.startAngle = startAngle
+        self.endAngle = endAngle
+    }
+
+    public var restIndex: Int { frameIndex(for: restAngle) }
+
+    /// The frame nearest to `angle`.
+    public func frameIndex(for angle: Double) -> Int {
+        angles.indices.min(by: { abs(angles[$0] - angle) < abs(angles[$1] - angle) }) ?? 0
+    }
+
+    /// Where the stylus sits `progress` (0 to 1) of the way through a song. A song
+    /// plays across the whole side, from the lead-in to the run-out.
+    public func angle(progress: Double) -> Double {
+        let p = min(max(progress.isFinite ? progress : 0, 0), 1)
+        return startAngle + (endAngle - startAngle) * p
+    }
+
+    public func frameIndex(progress: Double) -> Int {
+        frameIndex(for: angle(progress: progress))
+    }
+
+    /// Frame indices to step through, one per tick, from `from` to `to` inclusive.
+    public static func steps(from: Int, to: Int) -> [Int] {
+        from <= to ? Array(from...to) : Array((to...from).reversed())
+    }
+}
+
+public enum Coverage {
+    /// True when every point of a `samples` × `samples` grid over `rect` lies inside one of
+    /// `windows`. Cheap, and close enough: a sliver showing between two windows can be missed.
+    public static func isCovered(_ rect: CGRect, by windows: [CGRect], samples: Int = 5) -> Bool {
+        guard !rect.isEmpty, !windows.isEmpty else { return false }
+        let candidates = windows.filter { $0.intersects(rect) }
+        guard !candidates.isEmpty else { return false }
+        let n = max(samples, 2)
+        for i in 0..<n {
+            for j in 0..<n {
+                let p = CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(n - 1),
+                                y: rect.minY + rect.height * CGFloat(j) / CGFloat(n - 1))
+                // Points on the far edges count as inside a window that ends exactly there.
+                if !candidates.contains(where: { $0.insetBy(dx: -0.5, dy: -0.5).contains(p) }) { return false }
+            }
+        }
+        return true
+    }
+}

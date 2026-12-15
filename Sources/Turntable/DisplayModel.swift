@@ -1,0 +1,77 @@
+import AppKit
+import ImageIO
+import Observation
+import TurntableCore
+
+/// What every desktop window and the menu show. One shared instance.
+@MainActor
+@Observable
+final class DisplayModel {
+    var nowPlaying: NowPlaying?
+    var status: SourceStatus = .notRunning
+    var artwork: NSImage?
+    /// Songs played before this one, newest first, for the stack of sleeves. Only songs
+    /// with artwork are kept.
+    var recent: [RecentCover] = []
+    /// How far through the song the player is, 0 to 1; `nil` when unknown (an ad, a stream).
+    @ObservationIgnored var trackProgress: (@MainActor () -> Double?)?
+
+    static let recentLimit = 4
+
+    /// Called when the song changes: remember the one that just finished.
+    func remember(_ track: Track, artwork: NSImage) {
+        recent.removeAll { $0.id == track.id }
+        recent.insert(RecentCover(id: track.id, artwork: artwork), at: 0)
+        if recent.count > Self.recentLimit { recent.removeLast(recent.count - Self.recentLimit) }
+    }
+
+    /// One line for the menu bar menu.
+    var summary: String {
+        switch status {
+        case .notRunning: return "Kaset isn't running"
+        case .notPermitted: return "Turntable isn't allowed to read Kaset"
+        case .failed: return nowPlaying.map(Self.line) ?? "Can't read Kaset right now"
+        case .connected: return nowPlaying.map(Self.line) ?? "Nothing playing in Kaset"
+        }
+    }
+
+    private static func line(_ np: NowPlaying) -> String {
+        let text = np.track.artist.isEmpty ? np.track.title : "\(np.track.title) — \(np.track.artist)"
+        return np.state == .paused ? "\(text) (paused)" : text
+    }
+}
+
+struct RecentCover {
+    let id: String
+    let artwork: NSImage
+}
+
+/// Downloads artwork and shrinks it to the size it is drawn at, so a large
+/// cover never sits in memory at full resolution. Keeps nothing cached.
+@MainActor
+final class ArtworkLoader {
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 15
+        return URLSession(configuration: config)
+    }()
+
+    func load(_ url: URL, maxPixels: Int) async -> NSImage? {
+        guard let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse).map({ $0.statusCode == 200 }) ?? url.isFileURL else { return nil }
+        return Self.downsample(data, maxPixels: maxPixels)
+    }
+
+    nonisolated static func downsample(_ data: Data, maxPixels: Int) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
+}

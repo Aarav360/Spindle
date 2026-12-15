@@ -1,0 +1,204 @@
+# Vinyl-style turntable for YouTube Music: plan
+
+Personal project for this Mac only. Two parts:
+
+1. **Player:** use [Kaset](https://github.com/sozercan/kaset) (free, open source, native Swift) for YouTube Music, after it passes a measured lightness test.
+2. **Turntable:** build our own desktop turntable app, modelled on Vinyl for Mac's Listening Room scene, that reads the current song from Kaset.
+
+## Decisions so far
+
+| Topic | Decision |
+|---|---|
+| YouTube Music account | Premium. Kaset needs it for full playback. |
+| Player | Kaset 0.15.0 (installed through Homebrew). Building our own player would not be lighter: any app that plays Premium YouTube Music has to run YouTube's web player, and that browser view is most of Kaset's weight. |
+| Music source for the turntable | YouTube Music only, through Kaset's AppleScript `get player info`, which returns JSON (track, artist, album, artwork URL, playing state, position). The code review showed it reads in-memory state, so it is cheap to call every second. |
+| Look | Same layout and feel as Vinyl's scene: room, turntable, three framings (wide, mid, close), album art on the sleeve and label, a stack of recent covers. **We make our own artwork. Nothing is taken or traced from Vinyl.** |
+| Rendering | Pre-rendered room images with baked lighting, plus only the moving parts drawn live. No live 3D scene. See "How the turntable draws" below. |
+| Power saving | Stop all animation when the window is fully covered, a full-screen app is in front, the screen is locked or asleep, or music is paused. |
+
+## Part 1: Is Kaset light enough?
+
+### Settings to change first
+
+In Kaset settings: App Mode **Music Only**; Apple Intelligence **off**; Smart Shuffle **off**; now-playing notifications **off**; leave the equalizer, extensions, the ambient backdrop and Last.fm **off**. Synced lyrics in Kaset can go **off** too, because the turntable will fetch its own lyrics. **Quit** Kaset (Cmd-Q) when you stop listening: closing the window leaves its hidden web player running.
+
+### The measurement tool
+
+`tools/measure/measure.swift` samples memory, CPU and power for an app **plus the helper processes it owns** (WebKit's web content, GPU and networking processes). Activity Monitor lists those separately, and that is where most of Kaset's memory sits.
+
+```bash
+swift tools/measure/measure.swift Kaset --minutes 30 --label playing-hidden --csv results/kaset-playing-hidden.csv
+```
+
+- Several apps at once: `swift tools/measure/measure.swift Kaset Safari --minutes 30`
+- Ctrl-C stops early and still prints the summary.
+- Memory is the same figure as Activity Monitor's Memory column. CPU is % of one core. Power is an estimate from the kernel's energy counter, good for comparing runs on this Mac, not as an absolute figure.
+
+First reading (14 Dec 2026, Kaset 0.15.0, default settings, apparently paused): **about 595 MB in total** (345 MB web content, 194 MB Kaset itself, about 55 MB other helpers), **0.2 to 0.6% CPU**, about 2 mW.
+
+### Test runs
+
+Run each for 30 minutes, same song or playlist, other apps as usual:
+
+1. Kaset playing, window hidden (the normal case).
+2. Kaset paused.
+3. Kaset playing, window open.
+4. Baseline: YouTube Music in Safari, with that as the only tab, playing. Also try Safari's **File > Add to Dock** web app for music.youtube.com: it is the lightest possible "app" and is a real alternative if Kaset fails.
+5. Leak check: Kaset playing for 3 hours or more. Look at "change over run".
+
+### Pass mark (my rule of thumb, not an industry standard)
+
+- Memory, playing: no more than the Safari baseline, and ideally under about 600 MB in total.
+- CPU: near 0% when paused; under about 3% when playing with the window hidden.
+- Memory change over 3 hours: under about 100 MB.
+- Never listed under "Apps Using Significant Energy" in the menu bar battery menu.
+
+If Kaset fails, try the Safari web app next, then the [0xjemm WebKit wrapper](https://github.com/0xjemm/youtube-music-macos). The turntable would then need another way to read the current song (macOS 15.4+ blocks the system Now Playing feed for third-party apps), so Kaset passing makes everything simpler.
+
+## Part 2: The turntable app
+
+### Shape of the app
+
+- Native Swift app (AppKit for windows, SwiftUI for settings). Menu bar icon, no Dock icon, launch at login.
+- One borderless window per display, placed at desktop level below all other windows and ignoring clicks, on every Space. Each display can be turned on or off.
+- Signed locally with Xcode ("Sign to Run Locally"). Nothing is published or notarized.
+
+### Reading the current song
+
+- A small `NowPlayingSource` interface with one implementation, `KasetSource`, so other players could be added later.
+- Only talks to Kaset while it is running. It watches app launch and quit, and never uses a plain `tell application "Kaset"`, because that would start Kaset.
+- Polls `get player info` every 1 s while playing, every 5 s while paused, and not at all when Kaset is closed. Updates the scene only when the track or state changes.
+- Ignores updates while `isAd` is true, because the position is unreliable then.
+- macOS will ask once for permission to let the turntable control Kaset (Automation). That's expected.
+
+### How the turntable draws
+
+The camera never moves, so most of the scene can be a still image:
+
+- **Background plate:** one pre-rendered image per framing (wide, mid, close) with lighting baked in, rendered *without* the record, tonearm and sleeve art so those can be laid on top. Only the current framing's plate is loaded.
+- **Record:** a vinyl texture with the album art as the label, spun with a Core Animation rotation. The window server runs that animation, so the app itself uses almost no CPU for it.
+- **Tonearm:** a separate layer that swings in on play and out on stop.
+- **Sleeve and recent covers:** album art warped into the right perspective once per track change, then shown as a still image.
+- **Room light:** an optional slow overlay animation, off in Low Power Mode.
+- **Transparent mode:** hide the background plate so the turntable sits on your own wallpaper.
+
+### Power and memory rules
+
+- Animations stop when the window is fully covered (macOS reports this as the window's occlusion state), when the screen sleeps or locks, and when music pauses. While stopped, no timers run except the slow Kaset poll.
+- Artwork is shrunk to the size it is drawn at. Only the last few covers are kept, as small thumbnails.
+- Targets (mine): under about 80 MB memory; about 0% CPU when hidden or paused; under about 2% while spinning on screen. Each milestone ends with a run of the measurement tool.
+
+### Features (matching Vinyl's list)
+
+| Feature | Milestone |
+|---|---|
+| Spinning record with album art on the label; stops when paused | M2 |
+| Song and artist text | M1 |
+| Menu bar icon, launch at login, per-display on/off | M1, M4 |
+| Album art on the sleeve; stack of recent covers | M3 |
+| Wide, mid and close framings | M3 |
+| Transparent mode; hide art while paused; built-in art when nothing plays | M4 |
+| Low Power Mode behaviour | M4 |
+| Synced lyrics from LRCLIB (one request per track, cached) | M5 |
+| More scenes; holiday snow and lights | M6 (later) |
+
+### Artwork
+
+This is the biggest single job. Plan: build the room and turntable in **Blender** (free; installed 14 Dec 2026, version 5.3.1), from shapes and procedural materials, optionally with free CC0 textures (for example Poly Haven), then render one plate per framing plus the separate record, tonearm and sleeve layers. I can write Blender scripts that render the plates consistently. Placeholder art (a plain turntable drawing) is used until then, so M1 and M2 don't wait on it.
+
+## Milestones
+
+| | What | Done when |
+|---|---|---|
+| M0 | Kaset test (Part 1) | Test runs done, pass or fail decided |
+| M1 ✅ | App skeleton: menu bar, desktop windows, song text from Kaset | Song and artist on the desktop follow Kaset |
+| M2 ✅ | Spinning record and tonearm on placeholder art; pausing when hidden | Measured: about 0% CPU when covered or paused |
+| M3 | Scene artwork in Blender; sleeve and recent covers; three framings | Looks right in all three framings |
+| M4 | Settings: transparent mode, displays, launch at login, low power | All settings work and survive a restart |
+| M5 | Synced lyrics | Lyrics follow the song |
+| M6 | Later: more scenes, holiday mode | Your call |
+
+## Progress
+
+### M1: app skeleton (done 14 Dec 2026)
+
+- Menu bar icon (a disc) whose menu shows the current song, with "Open Kaset" when Kaset is closed, "Open Automation Settings…" when permission is missing, and Quit.
+- One click-through window per display at desktop level, rebuilt when displays change. For now it shows a card in the bottom-left corner with the cover, song, artist, album and a "Paused" label. Milestone 2 replaces the card with the turntable.
+- Reads Kaset with a direct Apple event (the same as `get player info`). Polls every 1 s while playing and 5 s while paused, stops completely when Kaset quits, and starts again when it opens. It never launches Kaset.
+- Cover art is downloaded at 600 px and shrunk on load. Nothing is cached.
+- Measured, with Kaset paused: **25 MB, 0.0% CPU**.
+- Not yet checked: memory and CPU while music plays (1 s polling), and a second display.
+
+### M2: spinning record and tonearm (done 14 Dec 2026)
+
+- The desktop card is replaced by a placeholder turntable drawn entirely with Core Animation layers. It has a wooden base, a platter, a record with grooves, the album art as the label, a fixed glint over the grooves, and a tonearm with headshell and counterweight. Song and artist sit underneath. Layout math is in `TurntableGeometry` and tested.
+- **Playing:** the arm swings onto the outer grooves and the record spins up to 33⅓ rpm over about 1 s. **Paused:** the record slows to a stop over about 1.4 s, keeping its angle, and the arm returns to its rest. The spin is one repeating Core Animation rotation run by the window server, capped at 30 frames a second (20 in Low Power Mode).
+- **Freezing:** each window is only as big as the turntable, in the bottom-left corner of each display. All animation stops dead (no frames) when macOS reports the window fully covered, when the displays sleep, or while the screen is locked. It resumes exactly where it stopped.
+- Measured over 30 s each, using `--demo` (fake song) so your music wasn't touched:
+
+  | Case | Memory | CPU |
+  |---|---|---|
+  | Spinning, in view (`--front`) | 19 MB | 0.4% avg, 1.4% peak |
+  | Paused, in view | 19 MB | 0.0% |
+  | Spinning, covered (frozen) | 19 MB | 0.1% (just the 1 s poll) |
+
+- Not measured: the window server's own cost of drawing the spin. It runs as a system process this tool can't read without sudo. Activity Monitor's Energy tab is the way to compare it.
+- Not watched: the spin itself (no screen-recording permission here), and a live switch from covered to uncovered in one run. The freeze at launch was seen in the log.
+
+### M3: scene artwork (wide framing in the app; mid and close still to do)
+
+**Done so far.** `art/scene/build_scene.py` builds the Listening Room in Blender 5.3 from shapes, with four free CC0 texture scans from Poly Haven: walnut veneer for the console, black walnut for the turntable base, an oak plank floor, and plaster tinted deep green for the wall. They total 25 MB in `art/textures/`, with sources in `art/textures/CREDITS.md`. If a texture folder is missing, the script falls back to procedural materials. It renders any framing:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python art/scene/build_scene.py -- --framing wide --out out.png --res 1280x800 --samples 64
+```
+
+The first draft (`art/previews/room-wide-draft.png`) has a deep green wall, a walnut console with brass legs and pulls, the turntable in the middle, the now-playing sleeve leaning on the left, a fanned stack of recent sleeves on the right, a brass table lamp as the warm key light, soft window light from the left, a vase of dried stems and a framed print. A 1280×800 render takes about 15 s on the GPU.
+
+**Lighting.** The default mood is a cozy **evening**. Dusk-blue light comes from the window on the left, the brass lamp is the warm key light, a candle sits by the vase, and a pendant lamp out of shot pools warm light on the turntable. A floating walnut shelf above the turntable holds books, a small framed print, a brass ball and a ceramic pot. Everything is placed so it really touches what it rests on (sleeves and frames lean with their bottom edge on the surface and top edge on the wall), and the pendant hangs straight over the turntable so contact shadows fall underneath things where the camera can see them. The vase is a turned terracotta bud vase with dried pampas. The table lamp has a glossy deep-teal glazed ceramic gourd base, brass fittings and a pleated linen shade. The shelf has a trailing pothos, cloth-bound books with gilt bands and labels against a travertine bookend, an oak-framed print with a snapshot leaning on it, and a stack of books (page edges out) under a lit beeswax candle; a warm LED strip under it washes the wall. Low amber evening sun comes through a window out of shot and throws the window bars and the pampas onto the wall. Sleeves carry generated placeholder covers in previews (`--sleeves art`); the app's plate must be rendered with `--sleeves white` so real album art can be multiplied over blank fronts (shadows then fall across the art naturally). `--mood day` gives the earlier daylight version, which could become a second scene later. Previews: `art/previews/room-wide-full.png` (evening, 2560×1600) and `art/previews/room-wide-day.png`. The 3D scene is saved as `art/scene/listening-room.blend` for looking around in Blender. It is rebuilt from the script, so edit the script rather than the file.
+
+**Still to do on the look.** Render and tune the mid and close framings (only the wide one is exported so far).
+
+**How the renders become the app's scene (done 14 Dec 2026).** The camera never moves, so the scene is exported once as pictures plus numbers:
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python art/scene/build_scene.py -- \
+    --framing wide --out /dev/null --res 3024x1964 --samples 192 --export App/Scenes/listening-room [--resume]
+sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --out App/Scenes/listening-room/plate.heic && rm App/Scenes/listening-room/plate.png
+```
+
+| File | What it is | How the app uses it |
+|---|---|---|
+| `plate.heic` | The whole room with blank sleeves, a blank label and no tonearm | Bottom layer, scaled to fill the screen |
+| `arm/NNN.png` | 47 renders of the tonearm alone, one per degree from its rest to the run-out, each with its own shadow on the turntable | One frame shown at a time: a quick swing on or off, then a frame every ten seconds or so as the song plays |
+| `masks/*.png` | Which part of each sleeve front the camera sees (the pampas and vines can cross them) | Cuts the album art to the visible part |
+| `covers/*.png` | Generated placeholder covers | Shown on sleeves until real songs have played |
+| `scene.json` | Where everything is in the picture: the label's four corners in the record's plane, each sleeve's four corners, the record's outline, the arm frames' rectangle and angles | Places every layer |
+
+- **Record:** the record itself, with its lighting, is part of the plate. Grooves look the same at every angle, so only the label needs to turn. The album art sits in a layer whose perspective transform is worked out from the label's four corners. It spins in that plane and is multiplied over the blank label, so the light on it stays put while the art turns. Core Animation runs the spin; the app does no work per frame.
+- **Sleeve art:** each cover is warped onto its sleeve's four corners the same way, multiplied over the white front (so the lamp light, window light and pampas shadows fall across it) and cut with that sleeve's mask. The now-playing sleeve shows the current song; the stack shows the last four songs that had artwork, newest at the front.
+- **Tonearm:** pre-rendered frames rather than a flat picture turned on screen, so it stays in true perspective with real shading and shadow.
+- **Freezing:** the window now fills the screen, so macOS only calls it covered when the whole desktop is hidden. While music plays, the app also checks every two seconds whether app windows cover the record, using the system window list (positions only, no permission needed), and freezes the spin when they do.
+- **Fallback:** if the scene files are missing, the app shows the drawn placeholder turntable as before.
+- **Snapshots:** `--snapshot` now renders through Core Animation's own offscreen renderer, so perspective and blending come out as they do on screen.
+- **Transparent mode** (console and turntable over your own wallpaper) is still to do.
+
+**Measured (14 Dec 2026, 30 s, demo song playing, record visible and spinning):** Turntable used 45 MB on average (48 MB peak) and 0.1% CPU, plus 4 MB in the system's image decoder while the background loaded. That is up from 19 MB with the drawn placeholder, almost all of it the full-screen background, and inside the 80 MB target. The exported scene is 7.2 MB on disk (background 0.6 MB as HEIC). Not yet checked: a live switch between covered and uncovered, a second display, and a real song playing through Kaset.
+
+### Building and running
+
+```bash
+swift test                    # 36 tests: parsing, polling, error handling, layout, scene maths
+scripts/build-app.sh --run    # builds build/Turntable.app and (re)launches it
+build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # renders the scene with live data to a PNG
+open build/Turntable.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
+```
+
+Code: `Sources/TurntableCore` (no UI: Kaset bridge, JSON parsing, polling) and `Sources/Turntable` (app, menu, windows).
+
+Signing: there is no Apple Development certificate on this Mac, so the app is signed ad hoc. macOS may ask again for permission to control Kaset after a rebuild. Adding your Apple ID in Xcode › Settings › Accounts creates a free certificate, and the build script uses it automatically.
+
+## Open questions
+
+1. Optional: if you buy Vinyl ($9.99), we can check which Apple frameworks it links to, without taking any of its artwork, to confirm the rendering approach.
+2. A name for the app.
