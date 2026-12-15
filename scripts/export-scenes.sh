@@ -40,8 +40,11 @@ for s in $scenes; do
     close-up)       run $s --framing close --mood evening && heic $s ;;
     turntable-only)
       [[ -d App/Scenes/listening-room/arm ]] || { echo "export listening-room first"; exit 1; }
-      mkdir -p "App/Scenes/$s" && cp -R App/Scenes/listening-room/arm "App/Scenes/$s/arm"
-      run $s --framing wide --mood evening --turntable-only ;;
+      mkdir -p "App/Scenes/$s" && cp -R App/Scenes/listening-room/arm "App/Scenes/$s/arm"   # so --resume skips them
+      run $s --framing wide --mood evening --turntable-only || exit 1
+      # The frames are the Listening Room's: point at those instead of keeping a copy.
+      rm -rf "App/Scenes/$s/arm"
+      sed -i '' 's#"arm/#"../listening-room/arm/#' "App/Scenes/$s/scene.json" ;;
     *) echo "unknown scene: $s"; exit 1 ;;
   esac
 done
