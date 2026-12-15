@@ -16,6 +16,8 @@ final class DisplayModel {
     /// Songs played before this one, newest first, for the stack of sleeves. Only songs
     /// with artwork are kept.
     var recent: [RecentCover] = []
+    /// Song cards tossed aside as songs changed, lying on the console beside the stand.
+    var pile = CardPile()
     /// How far through the song the player is, 0 to 1; `nil` when unknown (an ad, a stream).
     @ObservationIgnored var trackProgress: (@MainActor () -> Double?)?
 

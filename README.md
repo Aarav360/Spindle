@@ -29,8 +29,12 @@ current song's album art, and the stack on the right shows the last four songs p
 - **A real-feeling turntable.** The label spins at 33⅓ rpm. The tonearm swings onto the
   record when music starts, moves inward through the song, and returns to its rest on pause.
 - **Recently played.** Previous songs go onto a stack of sleeves, newest at the front.
+  Settings › Now Playing › Recently played clears it.
 - **Now playing, on a card.** The song and artist are printed on a little card in a walnut
-  stand on the console, lit by the room like everything else.
+  stand on the console, lit by the room like everything else. When the song changes, the
+  old card is tossed onto a pile beside the stand: it flies out, falls flat face up, lands and
+  slides to a stop, so a messy pile of the last 24 songs builds up over time. Settings ›
+  Now Playing › Card pile clears it.
 - **Synced lyrics.** The line being sung, either painted on the wall above the turntable or
   as subtitles. Lyrics come from [LRCLIB](https://lrclib.net), a free, open lyrics database
   with no account. Only the song's title, artist, album and length are sent, once per song,
@@ -90,7 +94,8 @@ build/Turntable.app/Contents/MacOS/Turntable --demo playing --demo-song "Let It 
     --scene late-night --lyrics wall --snapshot scene.png         # try a scene and lyrics without changing settings
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 8   # watch song changes, one every 8 s
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-taps 4,4.5,8,11   # watch pause and play
-swift test                                             # 54 tests
+build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 4 --demo-pile 10   # watch cards tossed onto a pile
+swift test                                             # 59 tests
 ```
 
 ## How it works
@@ -112,6 +117,8 @@ LRCLIB ──one lookup per song, only with lyrics on──▶ synced lines, tim
     cut to the visible part with a mask
   - `card`: the song and artist, printed into an image when the song changes and placed on
     the card the same way
+  - `card pile`: past cards lying flat on the console, placed in 3D with the scene's camera
+    and lit from `pile-light.png`, a render of card stock lying there
   - `wall lyric`: the current line, drawn in the wall's plane in a cream dimmed to the wall's light
   - `label`: album art in the record's plane, multiplied the same way, spinning
   - `arm`: one of 47 pre-rendered tonearm frames, each with its own shadow
@@ -143,7 +150,8 @@ scripts/export-scenes.sh late-night
 
 Each export writes the background, tonearm frames, sleeve and card masks, placeholder covers
 and a `scene.json` that says where everything sits in the picture, including the patch of
-wall the lyrics are painted on. `--mood` picks `evening`, `late` or `day`; `--framing` picks
+wall the lyrics are painted on and the camera and console for the card pile. `--pile-only`
+re-renders just the card pile's light into an existing export, in a few seconds. `--mood` picks `evening`, `late` or `day`; `--framing` picks
 `wide`, `mid` or `close`; `--turntable-only` renders just the turntable on a transparent
 background with its own shadow.
 

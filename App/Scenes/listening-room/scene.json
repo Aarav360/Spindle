@@ -491,5 +491,51 @@
   "recent-1": "covers/recent-1.png",
   "recent-2": "covers/recent-2.png",
   "recent-3": "covers/recent-3.png"
+ },
+ "pile": {
+  "camera": {
+   "location": [
+    0.0,
+    -1.6,
+    1.18
+   ],
+   "target": [
+    0.0,
+    0.03,
+    0.92
+   ],
+   "focal": 35,
+   "sensorWidth": 36
+  },
+  "tableZ": 0.62,
+  "card": {
+   "center": [
+    0.335,
+    -0.114236,
+    0.67627
+   ],
+   "lean": 14.0,
+   "size": [
+    0.15,
+    0.095
+   ]
+  },
+  "area": [
+   0.44,
+   -0.212,
+   0.88,
+   -0.04
+  ],
+  "light": "pile-light.png",
+  "spot": [
+   0.56,
+   -0.13
+  ],
+  "lightArea": [
+   0.4,
+   -0.215,
+   0.9,
+   -0.035
+  ]
  }
 }

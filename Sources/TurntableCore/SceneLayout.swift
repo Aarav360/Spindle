@@ -51,6 +51,8 @@ public struct SceneLayout: Codable, Sendable, Equatable {
     /// Wallpaper mode: the plate covers only this rectangle (pixels, origin top left) and is
     /// transparent, so the user's wallpaper shows around it. `nil`: the plate fills the image.
     public var plateRect: [Int]?
+    /// Where past song cards are tossed; `nil` if the scene has no card.
+    public var pile: Pile?
 
     public var size: CGSize { CGSize(width: image[0], height: image[1]) }
 

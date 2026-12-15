@@ -188,7 +188,7 @@ sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --ou
 ### Building and running
 
 ```bash
-swift test                    # 54 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, lyrics
+swift test                    # 59 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, the card pile, lyrics
 scripts/build-app.sh --run    # builds build/Turntable.app and (re)launches it
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # renders the scene with live data to a PNG
 open build/Turntable.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
@@ -232,6 +232,16 @@ Now:
 - `--demo-taps 4,4.5,8,11` presses play/pause at those seconds, to check this.
 
 `--demo-cycle SECS` fakes a song change every few seconds, each new song reporting paused for its first 1.5 s as Kaset does, to check this without touching your music. Two recorded changes in a row looked the same.
+
+**The card pile** (later the same day): when the song changes, the old card is tossed onto a pile on the console right of the stand, face up, and the pile builds up untidily over time.
+- The cards are placed in 3D: `scene.json` now carries the Blender camera, so the app projects any card pose exactly as Blender would (checked against the card's exported corners to within a pixel). Each card is a perspective layer, like the sleeves.
+- Lighting comes from the render too: `pile-light.png` is card stock lying flat over the pile's area, rendered from straight above with everything else hidden but still casting light and shadow (`build_scene.py --pile-only`, a few seconds per scene). Each card's picture is coloured from it texel by texel for where it lands, so it shares the lamp's pool of light and the lamp base's shadow.
+- The toss (0.95 s): the card lifts out of the stand, flies in an arc as it tips back flat and turns, lands and slides to a stop at an even deceleration (no jump in speed at landing). It starts looking exactly like the card in the stand (taken from the plate) and takes on the light where it lands. A soft shadow follows it, faint while it's high. The stand shows the new song at once, uncovered as the old card leaves. The motion is 114 precomputed frames run by Core Animation, so nothing runs on the main thread, and nothing at all once it lands.
+- Where cards land: scattered around a spot in front of the lamp, mostly turned a little, sometimes the other way round, never behind the card in the stand or over the edge. The last 24 are kept, saved between launches; the bottom card fades away when a new one comes. Ads and an empty card aren't tossed, nor anything while the song card is turned off.
+- In Close-Up the pile is just out of shot, so a tossed card flies out of the frame to the right.
+- `--demo-pile N` starts the demo with N cards on the pile.
+- Settings › Now Playing has a Card pile row: how many cards are on it, and Clear… (asks first). Cards taken away fade out together as one picture, so the ones underneath never show through.
+- Next to it, Recently played › Stack of sleeves has its own Clear… (asks first): the covers fade back to the scene's stand-in covers, and the next songs stack up again. Greyed out on your own wallpaper, which has no sleeves.
 
 Signing: there is no Apple Development certificate on this Mac, so the app is signed ad hoc. macOS may ask again for permission to control Kaset after a rebuild. Adding your Apple ID in Xcode › Settings › Accounts creates a free certificate, and the build script uses it automatically.
 

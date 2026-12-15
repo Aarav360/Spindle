@@ -16,6 +16,8 @@ final class SceneAssets {
     let cardMask: CGImage?
     /// The colour lyrics are painted on the wall in: cream, dimmed to the wall's light.
     let wallInk: NSColor
+    /// How card stock lying where the card pile goes is lit; `nil` if the scene has no pile.
+    let pileLight: PixelMap?
 
     private var armCache: [Int: CGImage] = [:]
 
@@ -30,7 +32,19 @@ final class SceneAssets {
         let light = Self.wallBrightness(base.appending(path: layout.plate), layout: layout)
         let k = min(1, 0.30 + 2.4 * light)
         wallInk = NSColor(srgbRed: 1.0 * k, green: 0.93 * k, blue: 0.80 * k, alpha: 0.88)
+        pileLight = layout.pile.flatMap { Self.image(base.appending(path: $0.light)) }.flatMap { PixelMap($0) }
     }
+
+    /// The card in the stand as the render shows it, and where that crop starts in the
+    /// image (pixels, origin top left). Read from a copy of the plate that is let go at once,
+    /// so the plate itself stays undecoded until Core Animation draws it.
+    private(set) lazy var standCard: (map: PixelMap, origin: CGPoint)? = {
+        guard let card = layout.card,
+              let plate = Self.image(base.appending(path: layout.plate), decodeNow: false, cache: false) else { return nil }
+        let r = card.maskRect
+        let crop = CGRect(x: r[0] - 2, y: r[1] - 2, width: r[2] + 4, height: r[3] + 4)
+        return PixelMap(plate, crop: crop).map { ($0, crop.origin) }
+    }()
 
     /// How bright the wall is where lyrics go, 0 to 1, from a small thumbnail of the plate.
     private static func wallBrightness(_ url: URL, layout: SceneLayout) -> CGFloat {
@@ -115,8 +129,9 @@ final class SceneAssets {
         return img
     }
 
-    static func image(_ url: URL, decodeNow: Bool = true) -> CGImage? {
+    static func image(_ url: URL, decodeNow: Bool = true, cache: Bool = true) -> CGImage? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: decodeNow] as CFDictionary)
+        return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: decodeNow,
+                                                        kCGImageSourceShouldCache: cache] as CFDictionary)
     }
 }

@@ -32,6 +32,7 @@ struct SceneOptions: Equatable {
 ///   sleeves      album art warped onto each sleeve front, multiplied with the plate so
 ///                the room's light and shadows fall across it, cut to the visible part
 ///   card         the song title and artist printed on the little card, the same way
+///   card pile    past song cards lying face up beside it, tossed there as songs change
 ///   wall lyric   the current lyric line painted on the wall
 ///   label        album art in the record's plane, multiplied the same way; it spins
 ///   arm          one pre-rendered tonearm frame at a time
@@ -61,6 +62,9 @@ final class PlateSceneView: NSView, DesktopScene {
     private let cardContainer = CALayer()
     private let cardText = CALayer()
     private var cardKey: String?
+    /// Past song cards, tossed aside face up; `nil` if the scene has nowhere to put them.
+    private var pile: CardPileLayer?
+    private var pileShown = false
     /// What each cover layer shows (a song ID, or "" for the stand-in), so a cover only
     /// fades when it really changes, not on every redraw.
     private var labelKey: String?
@@ -154,12 +158,19 @@ final class PlateSceneView: NSView, DesktopScene {
             sleeveKeys[i] = key
             layer.contents = art ?? assets.placeholders[name]
         }
+        // A song change tosses the last song's card onto the pile. The flying card covers the
+        // one in the stand as it leaves, so the stand can show the new song straight away.
+        var tossed = false
+        if let pile {
+            tossed = pile.show(model.pile.cards, toss: fade && pileShown && options.songCard)
+            pileShown = true
+        }
         if assets.layout.card != nil {
             let title = np.map { $0.isAd ? "Advertisement" : $0.track.title } ?? ""
             let artist = np.flatMap { $0.isAd ? nil : $0.track.artist } ?? ""
             let key = title + "\u{1}" + artist
             if key != cardKey {
-                if fade, cardKey != nil { Self.crossfade(cardText, duration: 0.5, delay: 0.1) }
+                if fade, cardKey != nil, !tossed { Self.crossfade(cardText, duration: 0.5, delay: 0.1) }
                 cardKey = key
                 cardText.contents = TextArt.card(title: title, artist: artist, size: Self.cardSize)
             }
@@ -215,6 +226,7 @@ final class PlateSceneView: NSView, DesktopScene {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         cardContainer.isHidden = !options.songCard
+        pile?.layer.isHidden = !options.songCard
         CATransaction.commit()
         drawLyric(animated: false)
     }
@@ -343,6 +355,10 @@ final class PlateSceneView: NSView, DesktopScene {
             plane.addSublayer(cardText)
             cardContainer.addSublayer(plane)
             scene.addSublayer(cardContainer)
+        }
+        if let p = CardPileLayer(assets: assets) {
+            scene.addSublayer(p.layer)
+            pile = p
         }
 
         // Lyrics painted on the wall, behind everything on the console.

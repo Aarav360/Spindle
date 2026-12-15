@@ -9,13 +9,18 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let settings: Settings
     private let display: DisplayModel
     private let changed: () -> Void
+    private let clearPile: () -> Void
+    private let clearSleeves: () -> Void
     private var window: NSWindow?
     private var model: SettingsModel?
 
-    init(settings: Settings, display: DisplayModel, changed: @escaping () -> Void) {
+    init(settings: Settings, display: DisplayModel, changed: @escaping () -> Void,
+         clearPile: @escaping () -> Void, clearSleeves: @escaping () -> Void) {
         self.settings = settings
         self.display = display
         self.changed = changed
+        self.clearPile = clearPile
+        self.clearSleeves = clearSleeves
     }
 
     func show(page: SettingsPage? = nil) {
@@ -46,7 +51,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let m = SettingsModel(settings: settings, changed: changed)
         m.page = page
         model = m
-        let host = NSHostingController(rootView: SettingsView(model: m, display: display))
+        let host = NSHostingController(rootView: SettingsView(model: m, display: display,
+                                                                  clearPile: clearPile, clearSleeves: clearSleeves))
         host.sizingOptions = []   // the window sets the size, not the content
         window.contentViewController = host
     }
@@ -211,7 +217,11 @@ final class SettingsModel {
 struct SettingsView: View {
     @Bindable var model: SettingsModel
     var display: DisplayModel
+    var clearPile: () -> Void = {}
+    var clearSleeves: () -> Void = {}
     @State private var search = ""
+    @State private var confirmClear = false
+    @State private var confirmClearSleeves = false
 
     static let scenes: [(folder: String, title: String, detail: String)] = [
         ("listening-room", "Listening Room", "Evening, lamp and candle light"),
@@ -361,6 +371,30 @@ struct SettingsView: View {
                 if model.sceneFolder == "turntable-only" {
                     Note("There's no card on your own wallpaper.")
                 }
+                Divider()
+                Row(symbol: "rectangle.stack", tint: .brown, title: "Card pile", detail: pileDetail) {
+                    Button("Clear…") { confirmClear = true }
+                        .disabled(display.pile.cards.isEmpty)
+                        .confirmationDialog("Clear the card pile?", isPresented: $confirmClear) {
+                            Button("Clear the Pile", role: .destructive) { clearPile() }
+                        } message: {
+                            Text("The \(pileCount) on the console will be taken away. New ones pile up again as songs change.")
+                        }
+                }
+            }
+            Card(title: "Recently played") {
+                Row(symbol: "square.stack", tint: .purple, title: "Stack of sleeves", detail: sleevesDetail) {
+                    Button("Clear…") { confirmClearSleeves = true }
+                        .disabled(display.recent.isEmpty || model.sceneFolder == "turntable-only")
+                        .confirmationDialog("Clear the stack of sleeves?", isPresented: $confirmClearSleeves) {
+                            Button("Clear the Stack", role: .destructive) { clearSleeves() }
+                        } message: {
+                            Text("The covers of the songs played before this one are taken off the stack, and it goes back to the stand-in covers. Songs you play next go on it again.")
+                        }
+                }
+                if model.sceneFolder == "turntable-only" {
+                    Note("There are no sleeves on your own wallpaper.")
+                }
             }
             Card(title: "Lyrics",
                  footer: "Lyrics come from LRCLIB (lrclib.net), a free, open lyrics database. Only the song's title, artist, album and length are sent, once per song, and only while lyrics are on.") {
@@ -378,6 +412,22 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var pileCount: String {
+        display.pile.cards.count == 1 ? "card" : "\(display.pile.cards.count) cards"
+    }
+
+    private var pileDetail: String {
+        let n = display.pile.cards.count
+        let now = n == 0 ? "Empty right now." : n == 1 ? "1 card on it now." : "\(n) cards on it now."
+        return "As songs change, the old card is tossed onto a pile beside the stand. It keeps the last \(CardPile.limit). " + now
+    }
+
+    private var sleevesDetail: String {
+        let n = display.recent.count
+        let now = n == 0 ? "Showing the stand-in covers right now." : n == 1 ? "1 cover on it now." : "\(n) covers on it now."
+        return "The covers of the last \(DisplayModel.recentLimit) songs, newest at the front. " + now
     }
 
     private var desktopPage: some View {

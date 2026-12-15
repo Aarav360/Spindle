@@ -34,6 +34,8 @@ ap.add_argument("--turntable-only", action="store_true",
 ap.add_argument("--export", default=None, metavar="DIR",
                 help="write the app's scene files (plate, arm frames, sleeve masks, covers, scene.json) to DIR instead of a preview")
 ap.add_argument("--resume", action="store_true", help="with --export: keep files already rendered")
+ap.add_argument("--pile-only", action="store_true",
+                help="with --export: only render the card pile's light and add it to the scene.json already in DIR")
 ap.add_argument("--sleeves", choices=["art", "white"], default="art",
                 help="art: placeholder covers for previews; white: blank fronts for the app's plate")
 args = ap.parse_args(argv)
@@ -936,6 +938,7 @@ if not args.export:
 # arm/NNN.png   the tonearm (with its shadow) at each angle, cropped to one shared rectangle
 # masks/*.png   where each sleeve front shows (alpha), cropped to the sleeve
 # covers/*.png  placeholder art for when nothing has played yet
+# pile-light.png  card stock lying flat where past song cards are tossed, seen from above
 # scene.json    where everything is, in image coordinates (0-1, origin top-left)
 
 import json
@@ -1044,6 +1047,66 @@ layout = {
               img((cx + label_r, cy - label_r, label_z)), img((cx - label_r, cy - label_r, label_z))],
     "secondsPerRevolution": 1.8,
 }
+
+# 0. The card pile. Past song cards are tossed onto the console right of the stand, where the
+# app lays them flat in 3D, so it needs the camera, where the card in the stand is, where cards
+# may land, and how card stock lying there is lit: a sheet of it over that area, from above.
+LIGHT_AREA = (0.40, -0.215, 0.90, -0.035)   # x0, y0, x1, y1: right of the stand, clear of the lamp
+PILE_AREA = (0.44, -0.212, 0.88, -0.04)     # where a card's corners may be: not behind the card in the stand
+PILE_SPOT = (0.56, -0.13)                   # the middle of the pile
+
+
+def export_pile():
+    x0, y0, x1, y1 = LIGHT_AREA
+    sheet_w, sheet_d = x1 - x0, y1 - y0
+    bpy.ops.mesh.primitive_plane_add(size=1, location=((x0 + x1) / 2, (y0 + y1) / 2, top_z + 0.0004))
+    sheet = bpy.context.object
+    sheet.scale = (sheet_w, sheet_d, 1)
+    sheet.data.materials.append(card.active_material)
+    bpy.ops.object.camera_add(location=((x0 + x1) / 2, (y0 + y1) / 2, top_z + 1.2))   # looking straight down, +Y up
+    above = bpy.context.object
+    above.data.type = "ORTHO"
+    above.data.ortho_scale = sheet_w
+    hidden = [o for o in renderable if o.visible_camera]
+    for o in hidden:
+        o.visible_camera = False   # still casting shadows and light, just not seen
+    r = scene.render
+    saved = (r.resolution_x, r.resolution_y, r.use_border, r.film_transparent, scene.cycles.samples)
+    r.resolution_x, r.resolution_y = int(sheet_w * 1000), int(sheet_d * 1000)   # a pixel per millimetre
+    r.use_border, r.film_transparent = False, False
+    scene.cycles.samples = 128
+    scene.camera = above
+    render_to(os.path.join(out, "pile-light.png"))
+    scene.camera = cam
+    r.resolution_x, r.resolution_y, r.use_border, r.film_transparent, scene.cycles.samples = saved
+    for o in hidden:
+        o.visible_camera = True
+    bpy.data.objects.remove(sheet)
+    bpy.data.objects.remove(above)
+    return {
+        "camera": {"location": list(cam_loc), "target": list(cam_target), "focal": focal, "sensorWidth": 36},
+        "tableZ": top_z,
+        # The card in the stand: the middle of its front face, how far it leans back, its size.
+        "card": {"center": [round(v, 6) for v in card.matrix_world @ Vector((0, -CT / 2, 0))], "lean": math.degrees(card_lean),
+                 "size": [CW, CH]},
+        "area": list(PILE_AREA),
+        "spot": list(PILE_SPOT),
+        "light": "pile-light.png",
+        "lightArea": list(LIGHT_AREA),
+    }
+
+
+pile = None if args.turntable_only else export_pile()
+if args.pile_only:
+    path = os.path.join(out, "scene.json")
+    with open(path) as f:
+        existing = json.load(f)
+    existing["pile"] = pile
+    with open(path, "w") as f:
+        json.dump(existing, f, indent=1)
+    print("Exported the card pile to", out)
+    raise SystemExit
+layout["pile"] = pile
 
 # 1. The plate.
 for o in arm_parts:

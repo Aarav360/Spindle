@@ -26,6 +26,7 @@ enum TurntableApp {
 ///   --demo-cycle SECS       with --demo playing: a new song every SECS seconds, each one
 ///                           "paused" for its first 1.5 s while it loads, as Kaset reports it
 ///   --demo-taps 4,4.5,9,12  with --demo playing: press play/pause at these seconds after launch
+///   --demo-pile N           with --demo: start with N song cards already tossed beside the stand
 ///   --settings [SECTION]    open the Settings window at launch (scene, nowPlaying, desktop, …)
 ///   --hide-icons            cover the desktop icons and widgets, just this run
 struct LaunchOptions {
@@ -38,6 +39,7 @@ struct LaunchOptions {
     var demoSong: [String] = []
     var demoCycle: Double?
     var demoTaps: [Double] = []
+    var demoPile = 0
     var openSettings = false
     var settingsPage: String?
 
@@ -59,6 +61,7 @@ struct LaunchOptions {
         demoSong = value(after: "--demo-song")?.components(separatedBy: "/") ?? []
         demoCycle = value(after: "--demo-cycle").flatMap(Double.init)
         demoTaps = value(after: "--demo-taps")?.split(separator: ",").compactMap { Double($0) } ?? []
+        demoPile = value(after: "--demo-pile").flatMap(Int.init) ?? 0
         openSettings = args.contains("--settings")
         settingsPage = value(after: "--settings").flatMap { $0.hasPrefix("--") ? nil : $0 }
         hideIcons = args.contains("--hide-icons")
@@ -87,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         assets = loadAssets()
         shownSource = settings.musicSource
         model.source = shownSource
+        loadPile()
         monitor = makeMonitor()
         monitor.onChange = { [weak self] in self?.nowPlayingChanged() }
         lyrics = LyricsController(position: { [weak self] in self?.monitor.estimatedPosition() })
@@ -122,7 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shownHideIcons = settings.hideDesktopIcons
         lyrics.enabled = settings.lyrics != .off
         if let line = options.lyric { windows.showLyric(line) }
-        settingsWindow = SettingsWindowController(settings: settings, display: model) { [weak self] in self?.settingsChanged() }
+        settingsWindow = SettingsWindowController(settings: settings, display: model,
+                                                  changed: { [weak self] in self?.settingsChanged() },
+                                                  clearPile: { [weak self] in self?.clearPile() },
+                                                  clearSleeves: { [weak self] in self?.clearSleeves() })
         statusItem = StatusItemController(model: model, settings: settings, changed: { [weak self] in
             self?.settingsChanged()
             self?.settingsWindow.refresh()   // keep an open Settings window in step with the menu
@@ -318,15 +325,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showNowPlaying(cover: nil)
     }
 
+    /// The card pile lasts from one launch to the next (except in the demos).
+    private static let pileKey = "cardPile"
+
+    private func loadPile() {
+        if options.demo != nil, let spot = assets?.layout.pile {
+            let songs = ["Night Drive", "Paper Moon", "Low Tide", "Static Bloom", "Glass Garden", "Slow Motion",
+                         "Golden Hour", "Blue Room", "Weather Report", "Late Bus Home"]
+            for i in 0..<options.demoPile {
+                model.pile.toss(title: songs[i % songs.count], artist: "Demo Band", onto: spot)
+            }
+        }
+        guard options.demo == nil, let data = UserDefaults.standard.data(forKey: Self.pileKey),
+              let pile = try? JSONDecoder().decode(CardPile.self, from: data) else { return }
+        model.pile = pile
+    }
+
+    private func savePile() {
+        guard options.demo == nil, let data = try? JSONEncoder().encode(model.pile) else { return }
+        UserDefaults.standard.set(data, forKey: Self.pileKey)
+    }
+
+    /// Takes every card off the pile; they fade away.
+    private func clearPile() {
+        model.pile.removeAll()
+        savePile()
+        windows?.apply(model, animated: true)
+    }
+
+    /// Takes the recent covers off the stack of sleeves; it fades back to the plain ones.
+    private func clearSleeves() {
+        model.recent.removeAll()
+        windows?.apply(model, animated: true)
+    }
+
     /// Nothing is drawn while every display is covered, so there's no fade to wait for.
     private var isFrozenEverywhere: Bool { windows?.isFrozenEverywhere ?? true }
 
     private func showNowPlaying(cover: NSImage?) {
         let np = monitor.nowPlaying
         let previousURL = model.nowPlaying?.track.artworkURL
-        // A new song: the last one goes on the stack of recently played sleeves.
+        // A new song: the last one goes on the stack of recently played sleeves, and its card
+        // is tossed onto the pile beside the stand.
         if let previous = model.nowPlaying?.track, previous.id != np?.track.id, let art = model.artwork {
             model.remember(previous, artwork: art)
+        }
+        if let previous = model.nowPlaying, let np, previous.track.id != np.track.id, !previous.isAd,
+           !previous.track.title.isEmpty, settings.showSongCard, let spot = assets?.layout.pile {
+            model.pile.toss(title: previous.track.title, artist: previous.track.artist, onto: spot)
+            savePile()
         }
         model.nowPlaying = np
         model.status = monitor.status
