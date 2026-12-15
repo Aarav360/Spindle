@@ -10,6 +10,9 @@ final class DisplayModel {
     var nowPlaying: NowPlaying?
     var status: SourceStatus = .notRunning
     var artwork: NSImage?
+    /// The app chosen in Settings, and the one the song is coming from.
+    var source: MusicSource = .kaset
+    var app: MusicApp?
     /// Songs played before this one, newest first, for the stack of sleeves. Only songs
     /// with artwork are kept.
     var recent: [RecentCover] = []
@@ -25,13 +28,16 @@ final class DisplayModel {
         if recent.count > Self.recentLimit { recent.removeLast(recent.count - Self.recentLimit) }
     }
 
+    /// The app to name in messages.
+    var appName: String { app?.name ?? source.app?.name ?? "your music app" }
+
     /// One line for the menu bar menu.
     var summary: String {
         switch status {
-        case .notRunning: return "Kaset isn't running"
-        case .notPermitted: return "Turntable isn't allowed to read Kaset"
-        case .failed: return nowPlaying.map(Self.line) ?? "Can't read Kaset right now"
-        case .connected: return nowPlaying.map(Self.line) ?? "Nothing playing in Kaset"
+        case .notRunning: return source.app.map { "\($0.name) isn't open" } ?? "No music app is open"
+        case .notPermitted: return "Turntable isn't allowed to read \(appName)"
+        case .failed: return nowPlaying.map(Self.line) ?? "Can't read \(appName) right now"
+        case .connected: return nowPlaying.map(Self.line) ?? "Nothing playing in \(appName)"
         }
     }
 

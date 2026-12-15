@@ -298,7 +298,7 @@ extension TurntableSceneView: DesktopScene {
         case let (np?, _):
             setText(title: np.track.title, subtitle: np.isAd ? "Ad" : np.track.artist)
         case (nil, .notPermitted):
-            setText(title: "Turntable can't read Kaset", subtitle: "Allow it in System Settings › Privacy & Security › Automation")
+            setText(title: "Turntable can't read \(model.appName)", subtitle: "Allow it in System Settings › Privacy & Security › Automation")
         case (nil, _):
             setText(title: nil, subtitle: nil)
         }

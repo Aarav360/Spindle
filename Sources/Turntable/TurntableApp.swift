@@ -23,7 +23,7 @@ enum TurntableApp {
 ///   --lyrics STYLE          off, subtitles or wall, just this run
 ///   --lyric TEXT            show this as the lyric line (for snapshots)
 ///   --demo-song T/A/SECS    the demo's title, artist and length, e.g. to try lyrics
-///   --settings              open the Settings window at launch
+///   --settings [SECTION]    open the Settings window at launch (scene, nowPlaying, desktop, …)
 ///   --hide-icons            cover the desktop icons and widgets, just this run
 struct LaunchOptions {
     var demo: PlaybackState?
@@ -34,6 +34,7 @@ struct LaunchOptions {
     var lyric: String?
     var demoSong: [String] = []
     var openSettings = false
+    var settingsPage: String?
 
     /// Settings given on the command line don't change the saved ones.
     var hideIcons = false
@@ -52,6 +53,7 @@ struct LaunchOptions {
         lyric = value(after: "--lyric")
         demoSong = value(after: "--demo-song")?.components(separatedBy: "/") ?? []
         openSettings = args.contains("--settings")
+        settingsPage = value(after: "--settings").flatMap { $0.hasPrefix("--") ? nil : $0 }
         hideIcons = args.contains("--hide-icons")
     }
 }
@@ -71,10 +73,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var loadedFolder: String?
     private var shownDisplays: Set<String> = []
     private var shownHideIcons = false
+    private var shownSource: MusicSource = .kaset
     private var settingsWindow: SettingsWindowController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         assets = loadAssets()
+        shownSource = settings.musicSource
+        model.source = shownSource
         monitor = makeMonitor()
         monitor.onChange = { [weak self] in self?.nowPlayingChanged() }
         lyrics = LyricsController(position: { [weak self] in self?.monitor.estimatedPosition() })
@@ -105,21 +110,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shownHideIcons = settings.hideDesktopIcons
         lyrics.enabled = settings.lyrics != .off
         if let line = options.lyric { windows.showLyric(line) }
-        settingsWindow = SettingsWindowController(settings: settings) { [weak self] in self?.settingsChanged() }
+        settingsWindow = SettingsWindowController(settings: settings, display: model) { [weak self] in self?.settingsChanged() }
         statusItem = StatusItemController(model: model, settings: settings, changed: { [weak self] in
             self?.settingsChanged()
             self?.settingsWindow.refresh()   // keep an open Settings window in step with the menu
         }, openSettings: { [weak self] in self?.settingsWindow.show() })
-        if options.openSettings { settingsWindow.show() }
+        if options.openSettings { settingsWindow.show(page: options.settingsPage.flatMap(SettingsPage.init(rawValue:))) }
 
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { note in
-            guard Self.isKaset(note) else { return }
+            guard Self.isMusicApp(note) else { return }
             MainActor.assumeIsolated { self.monitor.start() }
         })
         observers.append(center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
-            guard Self.isKaset(note) else { return }
-            MainActor.assumeIsolated { self.monitor.sourceDidQuit() }
+            guard Self.isMusicApp(note) else { return }
+            MainActor.assumeIsolated {
+                // Another chosen app may still be open (Automatic): read that one instead.
+                if self.runningApps().isEmpty { self.monitor.sourceDidQuit() } else { self.monitor.start() }
+            }
         })
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { self.windows.rebuild(model: self.model) }
@@ -158,6 +166,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func settingsChanged() {
+        if settings.musicSource != shownSource {
+            shownSource = settings.musicSource
+            model.source = shownSource
+            monitor.start()   // read the newly chosen app straight away
+        }
         windows.options = sceneOptions
         lyrics.enabled = settings.lyrics != .off
         if settings.sceneFolder != loadedFolder {
@@ -185,26 +198,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             {"isPlaying":\(state == .playing),"isPaused":\(state == .paused),"isAd":false,"position":60,"duration":\(length),
              "currentTrack":{"name":"\(title)","artist":"\(artist)","album":"","videoId":"demo","artworkURL":"\(art)"}}
             """
-            return NowPlayingMonitor(fetch: { json }, isSourceRunning: { true })
+            return NowPlayingMonitor(fetch: { _ in try PlayerInfoParser.parse(json) }, candidates: { [.kaset] })
         }
-        let kasetQueue = DispatchQueue(label: "local.vinylformac.Turntable.kaset", qos: .utility)
+        let playerQueue = DispatchQueue(label: "local.vinylformac.Turntable.player", qos: .utility)
         return NowPlayingMonitor(
-            fetch: {
+            fetch: { app in
                 try await withCheckedThrowingContinuation { continuation in
-                    kasetQueue.async {
-                        continuation.resume(with: Result { () throws(KasetError) in try KasetBridge.playerInfoJSON() })
+                    playerQueue.async {
+                        continuation.resume(with: Result { () throws(PlayerError) in try PlayerReader.read(app) })
                     }
                 }
             },
-            isSourceRunning: {
-                !NSRunningApplication.runningApplications(withBundleIdentifier: KasetBridge.bundleID).isEmpty
-            }
+            candidates: { [weak self] in self?.runningApps() ?? [] }
         )
     }
 
-    private nonisolated static func isKaset(_ note: Notification) -> Bool {
+    /// The chosen apps that are open right now.
+    private func runningApps() -> [MusicApp] {
+        settings.musicSource.apps.filter {
+            !NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundleID).isEmpty
+        }
+    }
+
+    private nonisolated static func isMusicApp(_ note: Notification) -> Bool {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-        return app?.bundleIdentifier == KasetBridge.bundleID
+        return MusicApp(bundleID: app?.bundleIdentifier) != nil
     }
 
     private func nowPlayingChanged() {
@@ -216,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         model.nowPlaying = np
         model.status = monitor.status
+        model.app = monitor.app
         if let np {
             log.notice("\(np.state.rawValue, privacy: .public): \(np.track.title, privacy: .public) by \(np.track.artist, privacy: .public)\(np.isAd ? " (ad)" : "", privacy: .public)")
         } else {

@@ -34,7 +34,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(header)
         switch model.status {
         case .notRunning:
-            menu.addItem(action("Open Kaset", #selector(openKaset)))
+            // Automatic has no one app to open.
+            if let app = settings.musicSource.app,
+               NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) != nil {
+                menu.addItem(action("Open \(app.name)", #selector(openMusicApp)))
+            }
         case .notPermitted:
             menu.addItem(action("Open Automation Settings…", #selector(openAutomationSettings)))
         case .connected, .failed:
@@ -55,6 +59,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func item(for shortcut: MenuShortcut) -> NSMenuItem {
         switch shortcut {
+        case .musicApp:
+            let apps = NSMenu()
+            for source in MusicSource.allCases {
+                let i = action(source.title, #selector(pickMusicSource(_:)))
+                i.representedObject = source.rawValue
+                i.state = settings.musicSource == source ? .on : .off
+                apps.addItem(i)
+                if source == .automatic { apps.addItem(.separator()) }
+            }
+            return submenu("Music App", apps)
+
         case .scene:
             let scenes = NSMenu()
             for choice in SceneChoice.allCases {
@@ -176,8 +191,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         alert.runModal()
     }
 
-    @objc private func openKaset() {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: KasetBridge.bundleID) else { return }
+    @objc private func pickMusicSource(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let source = MusicSource(rawValue: raw) else { return }
+        settings.musicSource = source
+        changed()
+    }
+
+    @objc private func openMusicApp() {
+        guard let app = settings.musicSource.app,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 

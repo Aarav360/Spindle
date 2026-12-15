@@ -1,44 +1,125 @@
 import AppKit
 import SwiftUI
+import TurntableCore
 
-/// The Settings… window: every option in one place. Made when opened and let go when
-/// closed, so it costs nothing the rest of the time.
+/// The Settings… window: a sidebar of sections, each a page of settings. Made when opened
+/// and let go when closed, so it costs nothing the rest of the time.
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let settings: Settings
+    private let display: DisplayModel
     private let changed: () -> Void
     private var window: NSWindow?
+    private var model: SettingsModel?
 
-    init(settings: Settings, changed: @escaping () -> Void) {
+    init(settings: Settings, display: DisplayModel, changed: @escaping () -> Void) {
         self.settings = settings
+        self.display = display
         self.changed = changed
     }
 
-    func show() {
+    func show(page: SettingsPage? = nil) {
         if window == nil {
-            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                             backing: .buffered, defer: true)
             w.title = "Turntable Settings"
+            w.titlebarAppearsTransparent = true
+            w.toolbarStyle = .unified
             w.isReleasedWhenClosed = false
+            w.contentMinSize = NSSize(width: 720, height: 460)
             w.delegate = self
             window = w
             refresh()
+            w.setContentSize(NSSize(width: 820, height: 560))
             w.center()
         }
+        if let page { model?.page = page }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
 
-    /// Shows the settings as they are now (after the menu changes one, say).
+    /// Shows the settings as they are now (after the menu changes one, say), on the same page.
     func refresh() {
         guard let window else { return }
-        let model = SettingsModel(settings: settings, changed: changed)
-        window.contentViewController = NSHostingController(rootView: SettingsView(model: model))
+        let page = model?.page ?? .scene
+        let m = SettingsModel(settings: settings, changed: changed)
+        m.page = page
+        model = m
+        let host = NSHostingController(rootView: SettingsView(model: m, display: display))
+        host.sizingOptions = []   // the window sets the size, not the content
+        window.contentViewController = host
     }
 
     func windowWillClose(_ notification: Notification) {
         window?.contentViewController = nil
         window = nil
+        model = nil
     }
+}
+
+/// The sections in the sidebar.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case scene, music, nowPlaying, desktop, displays, menuBar, general
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .scene: return "Scene"
+        case .music: return "Music App"
+        case .nowPlaying: return "Now Playing"
+        case .desktop: return "Desktop"
+        case .displays: return "Displays"
+        case .menuBar: return "Menu Bar"
+        case .general: return "General"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .scene: return "photo.on.rectangle"
+        case .music: return "music.note.list"
+        case .nowPlaying: return "music.note"
+        case .desktop: return "menubar.dock.rectangle"
+        case .displays: return "display.2"
+        case .menuBar: return "menubar.rectangle"
+        case .general: return "gearshape"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .scene: return .orange
+        case .music: return .red
+        case .nowPlaying: return .pink
+        case .desktop: return .teal
+        case .displays: return .blue
+        case .menuBar: return .indigo
+        case .general: return .gray
+        }
+    }
+
+    /// Extra words the search matches.
+    var keywords: [String] {
+        switch self {
+        case .scene: return ["room", "late night", "close-up", "wallpaper", "background"]
+        case .music: return ["kaset", "youtube", "apple music", "spotify", "player", "source", "app"]
+        case .nowPlaying: return ["song", "card", "lyrics", "subtitles", "wall"]
+        case .desktop: return ["icons", "widgets", "hide", "files", "reveal"]
+        case .displays: return ["monitor", "screen", "external"]
+        case .menuBar: return ["shortcuts", "menu", "quick"]
+        case .general: return ["login", "startup", "about"]
+        }
+    }
+
+    /// Sidebar groups.
+    static let groups: [(String, [SettingsPage])] = [
+        ("Look", [.scene]),
+        ("Listen", [.music, .nowPlaying]),
+        ("Mac", [.desktop, .displays, .menuBar]),
+        ("App", [.general]),
+    ]
 }
 
 /// What the window shows, written straight through to `Settings`.
@@ -55,6 +136,9 @@ final class SettingsModel {
     let thumbnails: [String: NSImage]
     let displays: [Display]
     var loginMessage: String?
+    var page: SettingsPage = .scene
+    /// A wide picture of the current scene, for the banner header.
+    var banner: NSImage?
 
     var sceneFolder: String {
         didSet {
@@ -64,11 +148,15 @@ final class SettingsModel {
                 settings.scene = c
                 settings.showRoom = true
             }
+            banner = Self.bannerImage(sceneFolder)
             changed()
         }
     }
     var lyrics: LyricsStyle { didSet { settings.lyrics = lyrics; changed() } }
     var songCard: Bool { didSet { settings.showSongCard = songCard; changed() } }
+    var musicSource: MusicSource { didSet { settings.musicSource = musicSource; changed() } }
+    /// Each app's own icon, for the ones installed.
+    let appIcons: [MusicApp: NSImage]
     var hidden: Set<String> { didSet { settings.hiddenDisplays = hidden; changed() } }
     var hideIcons: Bool { didSet { settings.hideDesktopIcons = hideIcons; changed() } }
     var shortcuts: Set<MenuShortcut> { didSet { settings.menuShortcuts = shortcuts } }   // read when the menu opens
@@ -81,6 +169,14 @@ final class SettingsModel {
         sceneFolder = settings.sceneFolder
         lyrics = settings.lyrics
         songCard = settings.showSongCard
+        musicSource = settings.musicSource
+        var icons: [MusicApp: NSImage] = [:]
+        for app in MusicApp.allCases {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) {
+                icons[app] = NSWorkspace.shared.icon(forFile: url.path)
+            }
+        }
+        appIcons = icons
         hidden = settings.hiddenDisplays
         hideIcons = settings.hideDesktopIcons
         shortcuts = settings.menuShortcuts
@@ -93,6 +189,11 @@ final class SettingsModel {
             }
         }
         thumbnails = thumbs
+        banner = Self.bannerImage(sceneFolder)
+    }
+
+    private static func bannerImage(_ folder: String) -> NSImage? {
+        SceneAssets.thumbnail(named: folder, maxPixels: 1400).map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
     }
 
     func setOpenAtLogin(_ on: Bool) {
@@ -109,118 +210,337 @@ final class SettingsModel {
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
+    var display: DisplayModel
+    @State private var search = ""
 
-    /// Fits comfortably on a laptop screen.
-    static var height: CGFloat {
-        min(760, (NSScreen.main?.visibleFrame.height ?? 900) - 80)
-    }
-
-    static let scenes: [(folder: String, title: String)] =
-        SceneChoice.allCases.map { ($0.rawValue, $0.title) } + [("turntable-only", "On My Wallpaper")]
+    static let scenes: [(folder: String, title: String, detail: String)] = [
+        ("listening-room", "Listening Room", "Evening, lamp and candle light"),
+        ("late-night", "Late Night", "Just the lamp and candles"),
+        ("close-up", "Close-Up", "In on the turntable and the card"),
+        ("turntable-only", "On My Wallpaper", "Just the turntable, on your own wallpaper"),
+    ]
 
     var body: some View {
-        Form {
-            Section("Scene") {
-                HStack(spacing: 12) {
-                    ForEach(Self.scenes, id: \.folder) { scene in
-                        sceneCard(scene.folder, scene.title)
+        NavigationSplitView {
+            List(selection: Binding(get: { model.page }, set: { if let p = $0 { model.page = p } })) {
+                ForEach(SettingsPage.groups, id: \.0) { group in
+                    let pages = group.1.filter(matchesSearch)
+                    if !pages.isEmpty {
+                        Section(group.0) {
+                            ForEach(pages) { page in
+                                Label {
+                                    Text(page.title)
+                                } icon: {
+                                    IconTile(symbol: page.symbol, tint: page.tint, size: 22)
+                                }
+                                .tag(page)
+                            }
+                        }
                     }
                 }
-                .padding(.vertical, 4)
             }
-
-            Section("Now playing") {
-                Toggle("Show the song on the card", isOn: $model.songCard)
-                    .disabled(model.sceneFolder == "turntable-only")
-                Picker("Lyrics", selection: $model.lyrics) {
-                    ForEach(LyricsStyle.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                if model.lyrics == .wall && model.sceneFolder == "turntable-only" {
-                    note("There's no wall on your own wallpaper, so lyrics show as subtitles.")
-                }
-                if model.lyrics != .off {
-                    note("Lyrics come from LRCLIB (lrclib.net). Only the song's title, artist, album and length are sent, once per song.")
+            .listStyle(.sidebar)
+            .overlay {
+                if !SettingsPage.allCases.contains(where: matchesSearch) {
+                    Text("No settings match \u{201C}\(search)\u{201D}")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).padding()
                 }
             }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 270)
+        } detail: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    SceneBanner(image: model.banner, info: NowPlayingInfo(display))
+                    Text(model.page.title)
+                        .font(.title2.weight(.semibold))
+                        .padding(.bottom, -6)
+                    page(model.page)
+                }
+                .padding(.horizontal, 32)
+                .padding(.vertical, 24)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .navigationTitle("")
+        }
+        .searchable(text: $search, placement: .sidebar, prompt: "Search settings")
+        .onChange(of: search) {
+            // Jump to the first section that matches, so results show straight away.
+            if !matchesSearch(model.page), let first = SettingsPage.allCases.first(where: matchesSearch) {
+                model.page = first
+            }
+        }
+    }
 
-            Section("Desktop") {
-                Toggle("Hide desktop icons and widgets", isOn: $model.hideIcons)
-                note("Only hides them from view, for an uninterrupted scene. Your files and widgets stay exactly where they are, and turning this off brings them back. While hidden, clicking the desktop still reveals it (if that's on in Desktop & Dock), but can't select or open files.")
-                if model.hideIcons && model.sceneFolder == "turntable-only" {
-                    note("On your own wallpaper, Turntable draws the wallpaper itself to cover the icons. Some moving wallpapers can't be drawn, and then the icons stay visible.")
+    private func matchesSearch(_ page: SettingsPage) -> Bool {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return q.isEmpty || page.title.lowercased().contains(q) || page.keywords.contains { $0.contains(q) }
+    }
+
+    @ViewBuilder
+    private func page(_ page: SettingsPage) -> some View {
+        switch page {
+        case .scene: scenePage
+        case .music: musicPage
+        case .nowPlaying: nowPlayingPage
+        case .desktop: desktopPage
+        case .displays: displaysPage
+        case .menuBar: menuBarPage
+        case .general: generalPage
+        }
+    }
+
+    // MARK: - Pages
+
+    private var scenePage: some View {
+        Card(title: "Choose a scene", footer: "The scene fills your desktop behind every window. It switches as soon as you pick one.") {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
+                ForEach(Self.scenes, id: \.folder) { scene in
+                    sceneCard(scene.folder, scene.title, scene.detail)
                 }
             }
+            .padding(.vertical, 4)
+        }
+    }
 
-            Section("Displays") {
-                ForEach(model.displays) { d in
-                    Toggle(d.name, isOn: Binding(get: { model.shows(d) }, set: { model.setShows(d, $0) }))
+    private var musicPage: some View {
+        VStack(spacing: 22) {
+            Card(title: "Read the song from",
+                 footer: "The first time Turntable reads an app, macOS asks whether it may. You can change that later in System Settings › Privacy & Security › Automation.") {
+                ForEach(Array(MusicSource.allCases.enumerated()), id: \.element) { index, source in
+                    if index > 0 { Divider() }
+                    musicRow(source)
                 }
             }
-
-            Section {
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
-                          alignment: .leading, spacing: 8) {
-                    ForEach(MenuShortcut.allCases) { shortcut in
-                        Toggle(shortcut.title, isOn: Binding(
-                            get: { model.shortcuts.contains(shortcut) },
-                            set: { on in
-                                if on { model.shortcuts.insert(shortcut) } else { model.shortcuts.remove(shortcut) }
-                            }))
-                        .toggleStyle(.checkbox)
-                    }
-                }
-                .padding(.vertical, 2)
-                note("Also show these in the menu bar menu, to change them in one click. The menu always has the song playing, Settings… and Quit.")
-            } header: {
-                Text("Menu bar shortcuts")
-            }
-
-            Section("General") {
-                Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
-                    .disabled(!model.canOpenAtLogin)
-                if !model.canOpenAtLogin {
-                    note("Only for the built app (scripts/build-app.sh).")
-                }
-                if let message = model.loginMessage {
-                    note(message)
+            Card(title: "Other apps") {
+                Row(symbol: "questionmark.app", tint: .gray, title: "Something else",
+                    detail: "Turntable can read apps that let other apps ask what's playing (through AppleScript). Players in a web browser can't be read this way. Kaset plays YouTube Music as a Mac app, so it works.") {
+                    EmptyView()
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 620, height: Self.height)   // scrolls when the content is taller
     }
 
-    private func sceneCard(_ folder: String, _ title: String) -> some View {
+    private func musicRow(_ source: MusicSource) -> some View {
+        let selected = model.musicSource == source
+        let installed = source.app.map { model.appIcons[$0] != nil } ?? true
+        return Button {
+            model.musicSource = source
+        } label: {
+            HStack(spacing: 12) {
+                if let app = source.app, let icon = model.appIcons[app] {
+                    Image(nsImage: icon).resizable().frame(width: 34, height: 34).padding(-3)
+                } else {
+                    IconTile(symbol: source == .automatic ? "wand.and.stars" : "music.note",
+                             tint: source == .automatic ? .purple : source == .spotify ? .green : .gray, size: 28)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(source.title)
+                    Text(installed ? source.detail : "\(source.detail) · not installed on this Mac")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.5))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var nowPlayingPage: some View {
+        VStack(spacing: 22) {
+            Card(title: "Song card") {
+                Row(symbol: "text.below.photo", tint: .orange, title: "Show the song on the card",
+                    detail: "Prints the title and artist on the little card in front of the sleeves.") {
+                    Toggle("", isOn: $model.songCard).labelsHidden().toggleStyle(.switch)
+                }
+                .disabled(model.sceneFolder == "turntable-only")
+                if model.sceneFolder == "turntable-only" {
+                    Note("There's no card on your own wallpaper.")
+                }
+            }
+            Card(title: "Lyrics",
+                 footer: "Lyrics come from LRCLIB (lrclib.net), a free, open lyrics database. Only the song's title, artist, album and length are sent, once per song, and only while lyrics are on.") {
+                Row(symbol: "quote.bubble", tint: .pink, title: "Synced lyrics",
+                    detail: "The line being sung, as the song plays.") {
+                    Picker("", selection: $model.lyrics) {
+                        ForEach(LyricsStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 250)
+                }
+                if model.lyrics == .wall && model.sceneFolder == "turntable-only" {
+                    Note("There's no wall on your own wallpaper, so lyrics show as subtitles.")
+                }
+            }
+        }
+    }
+
+    private var desktopPage: some View {
+        Card(title: "Desktop icons and widgets",
+             footer: "Only hides them from view, for an uninterrupted scene. Your files and widgets stay exactly where they are, and turning this off brings them back.") {
+            Row(symbol: "eye.slash", tint: .teal, title: "Hide desktop icons and widgets",
+                detail: "Clicking the desktop still reveals it (if that's on in Desktop & Dock), but can't select or open files.") {
+                Toggle("", isOn: $model.hideIcons).labelsHidden().toggleStyle(.switch)
+            }
+            if model.hideIcons && model.sceneFolder == "turntable-only" {
+                Note("On your own wallpaper, Turntable draws the wallpaper itself to cover the icons. Some moving wallpapers can't be drawn, and then the icons stay visible.")
+            }
+        }
+    }
+
+    private var displaysPage: some View {
+        Card(title: "Show the scene on", footer: "New displays show the scene until you turn them off here. Each display is remembered, even after it's unplugged.") {
+            ForEach(Array(model.displays.enumerated()), id: \.element.id) { index, d in
+                if index > 0 { Divider() }
+                Row(symbol: index == 0 ? "laptopcomputer" : "display", tint: .blue, title: d.name,
+                    detail: index == 0 ? "Main display" : "Extra display") {
+                    Toggle("", isOn: Binding(get: { model.shows(d) }, set: { model.setShows(d, $0) }))
+                        .labelsHidden().toggleStyle(.switch)
+                }
+            }
+        }
+    }
+
+    private var menuBarPage: some View {
+        Card(title: "Shortcuts in the menu bar menu",
+             footer: "The menu always has the song playing, Settings… and Quit. Anything turned on here is added to it, so you can change it in one click.") {
+            ForEach(Array(MenuShortcut.allCases.enumerated()), id: \.element) { index, shortcut in
+                if index > 0 { Divider() }
+                Row(symbol: shortcut.symbol, tint: .indigo, title: shortcut.title, detail: nil) {
+                    Toggle("", isOn: Binding(
+                        get: { model.shortcuts.contains(shortcut) },
+                        set: { on in
+                            if on { model.shortcuts.insert(shortcut) } else { model.shortcuts.remove(shortcut) }
+                        }))
+                    .labelsHidden().toggleStyle(.switch)
+                }
+            }
+        }
+    }
+
+    private var generalPage: some View {
+        VStack(spacing: 22) {
+            Card(title: "Startup") {
+                Row(symbol: "power", tint: .green, title: "Open at login",
+                    detail: model.canOpenAtLogin ? "Opens by itself every time you log in."
+                                                 : "Only for the built app (scripts/build-app.sh).") {
+                    Toggle("", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
+                        .labelsHidden().toggleStyle(.switch)
+                }
+                .disabled(!model.canOpenAtLogin)
+                if let message = model.loginMessage { Note(message) }
+            }
+            Card(title: "About") {
+                Row(symbol: "opticaldisc", tint: .gray, title: "Turntable",
+                    detail: "A desktop turntable for Kaset (YouTube Music), Apple Music and Spotify. All artwork is original.") {
+                    EmptyView()
+                }
+            }
+        }
+    }
+
+    // MARK: - Pieces
+
+    private func sceneCard(_ folder: String, _ title: String, _ detail: String) -> some View {
         let selected = model.sceneFolder == folder
         return Button {
             model.sceneFolder = folder
         } label: {
-            VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Group {
                     if let image = model.thumbnails[folder] {
-                        Image(nsImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
+                        Image(nsImage: image).resizable()
+                            .aspectRatio(contentMode: folder == "turntable-only" ? .fit : .fill)
+                            .padding(folder == "turntable-only" ? 14 : 0)
                     } else {
                         Color.secondary.opacity(0.2)
                     }
                 }
-                .frame(width: 128, height: 83)
+                .frame(height: 118)
+                .frame(maxWidth: .infinity)
                 .background(folder == "turntable-only" ? Color(red: 0.42, green: 0.50, blue: 0.58) : .clear)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: selected ? 3 : 1))
-                Text(title)
-                    .font(.callout)
-                    .foregroundStyle(selected ? .primary : .secondary)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 3 : 1))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.body.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Color.accentColor : .primary)
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(model.thumbnails[folder] == nil)
     }
+}
 
-    private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary)
+/// A rounded group of rows with a heading, like System Settings.
+private struct Card<Content: View>: View {
+    var title: String
+    var footer: String? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .quaternarySystemFill)))
+            if let footer { Note(footer).padding(.horizontal, 4) }
+        }
+    }
+}
+
+/// A setting: a tinted icon, a title and a line of explanation, and its control on the right.
+private struct Row<Control: View>: View {
+    var symbol: String
+    var tint: Color
+    var title: String
+    var detail: String?
+    @ViewBuilder var control: Control
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            IconTile(symbol: symbol, tint: tint, size: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 12)
+            control
+        }
+    }
+}
+
+/// A white symbol on a rounded square of colour.
+private struct IconTile: View {
+    var symbol: String
+    var tint: Color
+    var size: CGFloat
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.5, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.24).fill(tint.gradient))
+    }
+}
+
+private struct Note: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -21,7 +21,7 @@ struct NowPlayingMonitorTests {
     }
 
     func monitor(_ player: FakePlayer, running: Bool = true) -> (NowPlayingMonitor, Counter) {
-        let m = NowPlayingMonitor(fetch: { try player.next() }, isSourceRunning: { running })
+        let m = NowPlayingMonitor(fetch: { _ in try PlayerInfoParser.parse(player.next()) }, candidates: { running ? [.kaset] : [] })
         let counter = Counter()
         m.onChange = { counter.value += 1 }
         return (m, counter)
@@ -30,7 +30,7 @@ struct NowPlayingMonitorTests {
     @Test func estimatesPositionBetweenPolls() async {
         var clock = Date(timeIntervalSince1970: 1000)
         let player = FakePlayer([.success(playing), .success(paused)])
-        let m = NowPlayingMonitor(fetch: { try player.next() }, isSourceRunning: { true }, now: { clock })
+        let m = NowPlayingMonitor(fetch: { _ in try PlayerInfoParser.parse(player.next()) }, candidates: { [.kaset] }, now: { clock })
         await m.refresh()
         #expect(m.estimatedPosition() == 45.2)
         clock += 2.5
@@ -67,13 +67,13 @@ struct NowPlayingMonitorTests {
     }
 
     @Test func keepsTryingWhenPlayerJustLaunched() async {
-        let (m, _) = monitor(FakePlayer([.failure(KasetError.notRunning)]))
+        let (m, _) = monitor(FakePlayer([.failure(PlayerError.notRunning)]))
         #expect(await m.refresh() == PollPolicy.failed)
         m.stop()
     }
 
     @Test func permissionDeniedRetriesSlowly() async {
-        let (m, _) = monitor(FakePlayer([.failure(KasetError.notPermitted)]))
+        let (m, _) = monitor(FakePlayer([.failure(PlayerError.notPermitted)]))
         #expect(await m.refresh() == PollPolicy.notPermitted)
         #expect(m.status == .notPermitted)
         m.stop()

@@ -16,6 +16,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Turntable"
 cp App/Info.plist "$APP/Contents/Info.plist"
+cp App/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # drawn by art/icon/make_icon.swift
 # Rendered scenes (from art/scene/build_scene.py --export). Without them the app falls
 # back to the drawn placeholder turntable.
 if [[ -d App/Scenes ]]; then

@@ -1,5 +1,35 @@
 import AppKit
 import ServiceManagement
+import TurntableCore
+
+/// Which app Turntable reads the song from.
+enum MusicSource: String, CaseIterable, Identifiable {
+    case automatic, kaset, appleMusic, spotify
+
+    var id: String { rawValue }
+    /// The one app this choice means; `nil` for Automatic.
+    var app: MusicApp? { MusicApp(rawValue: rawValue) }
+    /// The apps to read, in order.
+    var apps: [MusicApp] { app.map { [$0] } ?? MusicApp.allCases }
+
+    var title: String {
+        switch self {
+        case .automatic: return "Automatic"
+        case .kaset: return "Kaset"
+        case .appleMusic: return "Apple Music"
+        case .spotify: return "Spotify"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .automatic: return "Whichever of these is playing"
+        case .kaset: return "YouTube Music"
+        case .appleMusic: return "The Music app"
+        case .spotify: return "The Spotify app"
+        }
+    }
+}
 
 /// The scenes the menu offers. Each is a folder in `App/Scenes`.
 enum SceneChoice: String, CaseIterable {
@@ -18,12 +48,25 @@ enum SceneChoice: String, CaseIterable {
 
 /// Settings that can also be shown as shortcuts in the menu bar menu.
 enum MenuShortcut: String, CaseIterable, Identifiable {
-    case scene, lyrics, songCard, hideIcons, displays, openAtLogin
+    case musicApp, scene, lyrics, songCard, hideIcons, displays, openAtLogin
 
     var id: String { rawValue }
 
+    var symbol: String {
+        switch self {
+        case .musicApp: return "music.note.list"
+        case .scene: return "photo.on.rectangle"
+        case .lyrics: return "quote.bubble"
+        case .songCard: return "text.below.photo"
+        case .hideIcons: return "eye.slash"
+        case .displays: return "display.2"
+        case .openAtLogin: return "power"
+        }
+    }
+
     var title: String {
         switch self {
+        case .musicApp: return "Music app"
         case .scene: return "Scene"
         case .lyrics: return "Lyrics"
         case .songCard: return "Show song on the card"
@@ -80,6 +123,12 @@ final class Settings {
 
     /// Which settings the menu bar menu shows as shortcuts. None by default: the menu is
     /// just the song, Settings… and Quit.
+    /// Kaset until changed: it was the only choice at first.
+    var musicSource: MusicSource {
+        get { defaults.string(forKey: "musicSource").flatMap(MusicSource.init(rawValue:)) ?? .kaset }
+        set { defaults.set(newValue.rawValue, forKey: "musicSource") }
+    }
+
     var menuShortcuts: Set<MenuShortcut> {
         get { Set((defaults.stringArray(forKey: "menuShortcuts") ?? []).compactMap(MenuShortcut.init(rawValue:))) }
         set { defaults.set(newValue.map(\.rawValue).sorted(), forKey: "menuShortcuts") }

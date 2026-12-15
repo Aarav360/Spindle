@@ -23,6 +23,8 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Turntable reads the song that is playing in Kaset so it can show it on your desktop.</string>
+	<string>Turntable reads the song playing in your music app (Kaset, Apple Music or Spotify) so it can show it on your desktop.</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 </dict>
 </plist>

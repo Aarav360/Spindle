@@ -83,9 +83,9 @@ struct PlayerInfoParserTests {
     }
 
     @Test func errorCodes() {
-        #expect(KasetError(code: -600) == .notRunning)
-        #expect(KasetError(code: -1743) == .notPermitted)
-        #expect(KasetError(code: -1712) == .timedOut)
-        #expect(KasetError(code: -10000) == .appleEvent(-10000))
+        #expect(PlayerError(code: -600) == .notRunning)
+        #expect(PlayerError(code: -1743) == .notPermitted)
+        #expect(PlayerError(code: -1712) == .timedOut)
+        #expect(PlayerError(code: -10000) == .appleEvent(-10000))
     }
 }

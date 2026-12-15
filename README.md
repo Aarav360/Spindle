@@ -1,12 +1,13 @@
 # Turntable
 
-A desktop turntable for YouTube Music on macOS, in the spirit of [Vinyl for Mac](https://vinylformac.com).
+A desktop turntable for your music on macOS, in the spirit of [Vinyl for Mac](https://vinylformac.com).
 Your desktop becomes a rendered listening room. The song you're playing shows up on the
 record label and on the sleeve leaning against the wall, the record spins, and the tonearm
 moves across it as the song plays.
 
 Vinyl only works with Spotify and Apple Music. This works with YouTube Music, through
-[Kaset](https://github.com/sozercan/kaset), a free, native YouTube Music app.
+[Kaset](https://github.com/sozercan/kaset), a free, native YouTube Music app, and also with
+Apple Music and Spotify. Pick one in Settings › Music App, or Automatic for whichever is playing.
 
 ![The listening room](art/previews/room-wide-full.png)
 
@@ -49,15 +50,18 @@ current song's album art, and the stack on the right shows the last four songs p
   runs in Core Animation, so the app does no work per frame. It stops completely when windows
   cover the record, the display sleeps, the screen is locked, or the music is paused.
 - **Menu bar only.** No Dock icon. The menu is just the current song, **Settings…** (⌘,) and
-  Quit (plus a link to Kaset or the permission setting when needed). Settings has every
-  option: the scene (picked from thumbnails), the song card, lyrics, hiding desktop icons,
-  displays and Open at Login, and lets you pick any of them to show in the menu too as
-  one-click shortcuts. Choices are remembered.
+  Quit (plus a link to open your music app, or the permission setting, when needed).
+  Settings has a search field and a sidebar of sections under a banner of your current
+  scene and song: Scene (picked from thumbnails), Music App (Kaset, Apple Music, Spotify or
+  Automatic), Now Playing (song card, lyrics), Desktop (hiding icons), Displays, Menu Bar
+  (which options also show in the menu as one-click shortcuts) and General (Open at Login).
+  Choices are remembered.
 
 ## Requirements
 
 - macOS 14 or later, Apple silicon
-- [Kaset](https://github.com/sozercan/kaset) and a YouTube Music account (Premium for full playback):
+- A music app: [Kaset](https://github.com/sozercan/kaset) with a YouTube Music account
+  (Premium for full playback), Apple Music, or Spotify. Kaset installs with:
   ```bash
   brew install --cask kaset
   ```
@@ -69,13 +73,13 @@ current song's album art, and the stack on the right shows the last four songs p
 scripts/build-app.sh --run
 ```
 
-This builds `build/Turntable.app` and launches it. The first time it reads Kaset, macOS asks
-whether Turntable may control Kaset. Click **Allow**. If you said no, turn it on in
+This builds `build/Turntable.app` and launches it. The first time it reads your music app,
+macOS asks whether Turntable may control it. Click **Allow**. If you said no, turn it on in
 System Settings › Privacy & Security › Automation.
 
 The app is signed ad hoc unless your Mac has an Apple Development certificate (add your
 Apple ID in Xcode › Settings › Accounts for a free one). With ad hoc signing, macOS may ask
-for the Kaset permission again after each rebuild.
+for that permission again after each rebuild.
 
 Useful options:
 
@@ -84,7 +88,7 @@ open build/Turntable.app --args --demo playing        # fake song: try it withou
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # render the scene with live data to a PNG
 build/Turntable.app/Contents/MacOS/Turntable --demo playing --demo-song "Let It Be/The Beatles/243" \
     --scene late-night --lyrics wall --snapshot scene.png         # try a scene and lyrics without changing settings
-swift test                                             # 41 tests
+swift test                                             # 48 tests
 ```
 
 ## How it works
