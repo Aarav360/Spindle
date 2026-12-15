@@ -139,6 +139,32 @@ final class Settings {
         set { defaults.set(newValue.rawValue, forKey: "lyrics") }
     }
 
+    /// How the lyric painted on the wall looks. Kept as JSON; anything unreadable is the default.
+    var wallLyricStyle: WallLyricStyle {
+        get { decoded("wallLyricStyle") ?? .default }
+        set { encode(newValue, "wallLyricStyle") }
+    }
+
+    /// What lyrics do while the music is paused.
+    var pausedLyrics: PausedLyrics {
+        get { decoded("pausedLyrics") ?? PausedLyrics() }
+        set { encode(newValue, "pausedLyrics") }
+    }
+
+    /// Seconds to show lyrics later (positive) or earlier (negative) than the player says.
+    var lyricsOffset: Double {
+        get { LyricsTiming.clamp(defaults.double(forKey: "lyricsOffset")) }
+        set { defaults.set(LyricsTiming.clamp(newValue), forKey: "lyricsOffset") }
+    }
+
+    private func decoded<T: Decodable>(_ key: String) -> T? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    private func encode<T: Encodable>(_ value: T, _ key: String) {
+        if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
+    }
+
     /// Displays the user turned off, by their stable UUID. New displays are on by default.
     var hiddenDisplays: Set<String> {
         get { Set(defaults.stringArray(forKey: "hiddenDisplays") ?? []) }

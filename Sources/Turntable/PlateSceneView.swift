@@ -22,6 +22,8 @@ protocol DesktopScene: NSView {
 struct SceneOptions: Equatable {
     var songCard = true
     var lyrics: LyricsStyle = .off
+    var wallLyric: WallLyricStyle = .default
+    var paused = PausedLyrics()
 }
 
 /// The rendered room, filling the screen; or in wallpaper mode just the turntable,
@@ -35,7 +37,7 @@ struct SceneOptions: Equatable {
 ///   card pile    past song cards lying face up beside it, tossed there as songs change
 ///   wall lyric   the current lyric line painted on the wall
 ///   label        album art in the record's plane, multiplied the same way; it spins
-///   arm          one pre-rendered tonearm frame at a time
+///   arm          one pre-rendered tonearm frame at a time, a fraction of a degree apart
 /// and on top, in screen coordinates, the subtitle band for lyrics.
 @MainActor
 final class PlateSceneView: NSView, DesktopScene {
@@ -72,6 +74,14 @@ final class PlateSceneView: NSView, DesktopScene {
     private let wallLyric = CALayer()
     private let subtitle = CALayer()
     private var lyric: String?
+    /// What the wall lyric layer shows now, so it is only drawn again when that changes.
+    private var wallDrawn: (text: String?, style: WallLyricStyle)?
+    /// The words on the subtitle band, if any (the lyric, or "Paused").
+    private var subtitleText: String?
+    /// Whether the music plays, as the lyrics see it.
+    private var lyricsPlaying = true
+    /// While paused: when the paused look starts (`CACurrentMediaTime`), after the chosen delay.
+    private var pauseStart: CFTimeInterval?
     private let armLayer = CALayer()
     private let spin: RecordSpin
     private let arm: ArmAnimator
@@ -79,11 +89,11 @@ final class PlateSceneView: NSView, DesktopScene {
     private(set) var isFrozen = false
     var lowPower: Bool {
         get { spin.lowPower }
-        set { spin.lowPower = newValue }
+        set { spin.lowPower = newValue; arm.lowPower = newValue }
     }
 
     var options = SceneOptions() {
-        didSet { if options != oldValue { applyOptions() } }
+        didSet { if options != oldValue { applyOptions(was: oldValue) } }
     }
     var bottomInset: CGFloat = 0 {
         didSet { if bottomInset != oldValue { fit() } }
@@ -94,7 +104,8 @@ final class PlateSceneView: NSView, DesktopScene {
     private static let artSide: CGFloat = 512
     /// The card's print, in pixels (the card is 15 × 9.5 cm).
     private static let cardSize = CGSize(width: 600, height: 380)
-    private static let wallSize = CGSize(width: 1450, height: 500)
+    /// The wall lyric's image, before it is warped onto the wall.
+    static let wallSize = CGSize(width: 1450, height: 500)
     private static let defaultLabel = CGColor(red: 0.52, green: 0.10, blue: 0.08, alpha: 1)
 
     init(frame: CGRect, assets: SceneAssets) {
@@ -102,13 +113,14 @@ final class PlateSceneView: NSView, DesktopScene {
         spin = RecordSpin(layer: labelDisc)
         arm = ArmAnimator(layer: armLayer, assets: assets)
         super.init(frame: frame)
+        arm.host = self
         layer = root            // layer-hosting: we own the whole layer tree
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         root.backgroundColor = assets.layout.plateRect == nil ? .black : nil
         build()
         fit()
-        applyOptions()
+        applyOptions(was: nil)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -181,6 +193,7 @@ final class PlateSceneView: NSView, DesktopScene {
         arm.progress = model.trackProgress
         arm.setPlaying(playing, animated: animated)
         spin.setPlaying(playing, animated: animated)
+        setLyricsPlaying(playing, animated: animated)
     }
 
     /// Fades a layer from what it shows now to whatever it is given next, after `delay`
@@ -222,38 +235,112 @@ final class PlateSceneView: NSView, DesktopScene {
         options.lyrics == .wall && assets.layout.wall == nil ? .subtitles : options.lyrics
     }
 
-    private func applyOptions() {
+    private func applyOptions(was old: SceneOptions?) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         cardContainer.isHidden = !options.songCard
         pile?.layer.isHidden = !options.songCard
         CATransaction.commit()
-        drawLyric(animated: false)
+        // Only lyric settings redraw the lyric (not, say, turning the song card off).
+        if old.map({ options.lyrics != $0.lyrics || options.wallLyric != $0.wallLyric || options.paused != $0.paused }) ?? true {
+            drawLyric(animated: false)
+            updateLyricOpacity(animated: false)
+        }
     }
 
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Draws the lyric line (or "❚❚ Paused") on the wall or the subtitle band. Only draws
+    /// when what's shown changes; nothing runs between lines.
     private func drawLyric(animated: Bool) {
         let style = lyricStyle
-        let text = style == .off ? nil : lyric
+        var text = style == .off ? nil : lyric
+        // "Show Paused": once the pause has lasted the chosen time, the line becomes "❚❚ Paused".
+        // Core Animation holds the line until then, so no timer waits for it.
+        var delay: CFTimeInterval = 0
+        if text != nil, options.paused.mode == .showPaused, let start = pauseStart {
+            text = PausedLyrics.pausedText
+            if animated { delay = max(0, start - CACurrentMediaTime()) }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (layer, on) in [(wallLyric, style == .wall), (subtitle, style == .subtitles)] {
+            let shown = on ? text : nil
+            if layer === wallLyric {
+                if let d = wallDrawn, d.text == shown, d.style == options.wallLyric { continue }
+                wallDrawn = (shown, options.wallLyric)
+            } else {
+                if shown == subtitleText, layer.contents != nil || shown == nil { continue }
+                subtitleText = shown
+            }
             if animated {
                 let fade = CATransition()
                 fade.type = .fade
-                fade.duration = 0.35
+                fade.duration = reduceMotion ? 0.01 : 0.35
+                if delay > 0 {
+                    fade.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+                    fade.fillMode = .backwards   // the line stays until then
+                }
                 layer.add(fade, forKey: "fade")
             }
-            guard on, let text else {
+            guard let shown else {
                 layer.contents = nil
                 continue
             }
             if layer === wallLyric {
-                layer.contents = TextArt.wallLyric(text, size: Self.wallSize, colour: assets.wallInk)
+                layer.contents = TextArt.wallLyric(shown, size: Self.wallSize, style: options.wallLyric, light: assets.wallLight)
             } else {
-                layoutSubtitle(text)
+                layoutSubtitle(shown)
             }
         }
         CATransaction.commit()
+    }
+
+    /// The music paused or played again: what the lyrics do then is up to the settings.
+    private func setLyricsPlaying(_ playing: Bool, animated: Bool) {
+        guard playing != lyricsPlaying else { return }
+        lyricsPlaying = playing
+        // Played again before the pause had lasted long enough: nothing has changed on screen yet.
+        let unseen = playing && (pauseStart ?? 0) > CACurrentMediaTime()
+        let animate = animated && !isFrozen
+        pauseStart = playing ? nil : CACurrentMediaTime() + (animate ? options.paused.delay : 0)
+        updateLyricOpacity(animated: animate)
+        if options.paused.mode == .showPaused {
+            if unseen {
+                wallLyric.removeAnimation(forKey: "fade")
+                subtitle.removeAnimation(forKey: "fade")
+            }
+            drawLyric(animated: animate && !unseen)
+        }
+    }
+
+    /// The lyric layers' opacity: the style's, and less while paused if the settings say so.
+    /// A pause's change waits out its delay inside Core Animation, so nothing runs meanwhile.
+    private func updateLyricOpacity(animated: Bool) {
+        let paused = options.paused
+        for (layer, base) in [(wallLyric, options.wallLyric.opacity), (subtitle, 1.0)] {
+            let target = Float(paused.opacity(base: base, playing: lyricsPlaying))
+            let current = layer.presentation()?.opacity ?? layer.opacity
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.removeAnimation(forKey: "pause")
+            layer.opacity = target
+            if animated, current != target {
+                let a = CABasicAnimation(keyPath: "opacity")
+                a.fromValue = current
+                a.toValue = target
+                a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                if lyricsPlaying {
+                    a.duration = reduceMotion ? 0.01 : PausedLyrics.returnDuration
+                } else {
+                    a.duration = reduceMotion ? 0.01 : max(paused.mode.fadeDuration, 0.01)
+                    a.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + paused.delay
+                    a.fillMode = .backwards   // stays as it is until then
+                }
+                layer.add(a, forKey: "pause")
+            }
+            CATransaction.commit()
+        }
     }
 
     private func layoutSubtitle(_ text: String) {
@@ -292,7 +379,7 @@ final class PlateSceneView: NSView, DesktopScene {
         scene.position = origin
         scene.transform = CATransform3DMakeScale(s, s, 1)
         CATransaction.commit()
-        if let lyric, lyricStyle == .subtitles { layoutSubtitle(lyric) }
+        if let subtitleText, lyricStyle == .subtitles { layoutSubtitle(subtitleText) }
     }
 
     private func build() {
@@ -389,7 +476,7 @@ final class PlateSceneView: NSView, DesktopScene {
         armLayer.frame = layout.pixelRect(layout.arm.rect)
         armLayer.contentsGravity = .resize
         scene.addSublayer(armLayer)
-        arm.show(assets.plan.restIndex)
+        arm.reset()
 
         // Subtitles sit on top, in screen coordinates.
         subtitle.contentsGravity = .resize
@@ -420,114 +507,181 @@ final class PlateSceneView: NSView, DesktopScene {
     }
 }
 
-/// Moves the tonearm by swapping pre-rendered frames: a quick swing onto (or off)
-/// the record, then a frame every so often as the song plays on. Nothing runs while
-/// the music is paused or the turntable is frozen.
+/// Moves the tonearm through its pre-rendered frames, always showing the one nearest to
+/// where the arm is, so it stays sharp. Frames are a fraction of a degree apart, so each
+/// change is a pixel or two. The arm heads for where it should be: quickly when far off
+/// (play, pause, a new song, a seek), easing in as it arrives, then creeping on with the
+/// song. Nothing runs while it is at rest or the scene is frozen.
 @MainActor
 final class ArmAnimator {
     private let layer: CALayer
     private let assets: SceneAssets
     private var plan: ArmPlan { assets.plan }
-    private(set) var index: Int
+    /// Swings are timed to the display this view is on.
+    weak var host: NSView?
     var progress: (@MainActor () -> Double?)?
+    var lowPower = false {
+        didSet { if lowPower != oldValue { restartTimers() } }
+    }
 
+    /// The arm's angle in degrees, and how fast it is swinging.
+    private(set) var angle: Double
+    private var velocity = 0.0
     private var playing = false
     private var frozen = false
-    private var swing: [Int] = []
-    private var swingTimer: Timer?
-    private var trackTimer: Timer?
+    private var shown: Int?
+    private var link: CADisplayLink?
+    private var swingTimer: Timer?   // only where there's no display (snapshots)
+    private var lastTick: CFTimeInterval = 0
+    private var followTimer: Timer?
+
+    /// While following the song, a jump bigger than this (a seek) is swung rather than crept.
+    private static let followGap = 1.5
 
     init(layer: CALayer, assets: SceneAssets) {
         self.layer = layer
         self.assets = assets
-        index = assets.plan.restIndex
+        angle = assets.plan.restAngle
     }
 
-    func show(_ i: Int) {
-        guard let image = assets.armFrame(i) else { return }
-        index = i
+    /// Puts the arm at rest. Called when the scene is built.
+    func reset() {
+        stopSwing()
+        stopFollow()
+        angle = plan.restAngle
+        shown = nil
+        draw()
+        updateFollow()
+    }
+
+    private var target: Double {
+        playing ? plan.angle(progress: progress?() ?? 0) : plan.restAngle
+    }
+
+    func setPlaying(_ playing: Bool, animated: Bool) {
+        self.playing = playing
+        guard !frozen else { return }   // caught up on unfreezing
+        let target = self.target
+        if !animated {
+            stopSwing()
+            angle = target
+            draw()
+        } else if !swinging, abs(target - angle) > Self.followGap {
+            startSwing()
+        }
+        updateFollow()
+    }
+
+    func setFrozen(_ frozen: Bool) {
+        guard frozen != self.frozen else { return }
+        self.frozen = frozen
+        if frozen {
+            stopSwing()
+            stopFollow()
+        } else {
+            // Wherever it got to, the arm is simply where it should be once the scene shows again.
+            angle = target
+            draw()
+            updateFollow()
+        }
+    }
+
+    /// Shows the frame nearest to the arm's angle.
+    private func draw() {
+        let i = plan.frameIndex(for: angle)
+        guard i != shown, let image = assets.armFrame(i) else { return }
+        shown = i
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.contents = image
         CATransaction.commit()
     }
 
-    func setPlaying(_ playing: Bool, animated: Bool) {
-        let changed = playing != self.playing
-        self.playing = playing
-        let target = playing ? plan.frameIndex(progress: progress?() ?? 0) : plan.restIndex
-        // Swing when starting or stopping, or when a new song sends the stylus back out.
-        if animated && !frozen && (changed || abs(target - index) > 2) {
-            startSwing(to: target)
-        } else if swing.isEmpty {
-            show(target)
+    // MARK: Swinging
+
+    private var swinging: Bool { link != nil || swingTimer != nil }
+
+    private func startSwing() {
+        stopFollow()
+        lastTick = CACurrentMediaTime()
+        let fps: Float = lowPower ? 30 : 60
+        if let host {
+            let proxy = LinkTarget { [weak self] in self?.swing() }
+            let l = host.displayLink(target: proxy, selector: #selector(LinkTarget.tick(_:)))
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: fps / 2, maximum: fps, preferred: fps)
+            l.add(to: .main, forMode: .common)
+            link = l
+        } else {
+            let t = Timer(timeInterval: 1.0 / Double(fps), repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.swing() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            swingTimer = t
         }
-        updateTracking()
     }
 
-    func setFrozen(_ frozen: Bool) {
-        self.frozen = frozen
-        if frozen, let last = swing.last {   // finish a swing instantly rather than mid-air
+    private func swing() {
+        let now = CACurrentMediaTime()
+        let dt = min(now - lastTick, 0.05)   // a stalled tick shouldn't fling the arm
+        lastTick = now
+        let target = self.target
+        (angle, velocity) = ArmChase.step(position: angle, velocity: velocity, target: target, dt: dt)
+        draw()
+        if angle == target && velocity == 0 {
             stopSwing()
-            show(last)
-        }
-        updateTracking()
-    }
-
-    private func startSwing(to target: Int) {
-        stopSwing()
-        swing = Array(ArmPlan.steps(from: index, to: target).dropFirst())
-        guard !swing.isEmpty else { return }
-        // About a degree per frame at 30 fps: the arm takes ~0.8 s to reach the record.
-        let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stepSwing() }
-        }
-        RunLoop.main.add(t, forMode: .common)
-        swingTimer = t
-    }
-
-    private func stepSwing() {
-        guard !swing.isEmpty else { return stopSwing() }
-        show(swing.removeFirst())
-        if swing.isEmpty {
-            stopSwing()
-            updateTracking()
+            updateFollow()
         }
     }
 
     private func stopSwing() {
+        link?.invalidate()
+        link = nil
         swingTimer?.invalidate()
         swingTimer = nil
-        swing = []
+        velocity = 0
     }
 
-    /// While a song plays, move the stylus inward with it. Each frame is about a degree,
-    /// so in a four-minute song the arm moves every ten seconds or so.
-    private func updateTracking() {
-        let wanted = playing && !frozen && swing.isEmpty
-        if wanted == (trackTimer != nil) { return }
+    private func restartTimers() {
+        if swinging { stopSwing(); startSwing() }
+        if followTimer != nil { stopFollow(); updateFollow() }
+    }
+
+    // MARK: Following
+
+    /// While a song plays and the arm is on target, check every half second (every second in
+    /// Low Power Mode) whether the next frame is due. In a four-minute song that's a new frame
+    /// every two seconds or so, each a pixel or two on.
+    private func updateFollow() {
+        let wanted = playing && !frozen && !swinging
+        if wanted == (followTimer != nil) { return }
         if wanted {
-            let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.track() }
+            let t = Timer(timeInterval: lowPower ? 1 : 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.follow() }
             }
-            t.tolerance = 1.5
+            t.tolerance = 0.1
             RunLoop.main.add(t, forMode: .common)
-            trackTimer = t
-            track()
+            followTimer = t
         } else {
-            trackTimer?.invalidate()
-            trackTimer = nil
+            stopFollow()
         }
     }
 
-    private func track() {
-        guard swing.isEmpty, let p = progress?() else { return }
-        let target = plan.frameIndex(progress: p)
-        // A seek moves the stylus further than a few frames: swing there rather than jump.
-        if abs(target - index) > 2 {
-            startSwing(to: target)
-        } else if target != index {
-            show(target)
-        }
+    private func follow() {
+        let target = self.target
+        guard abs(target - angle) <= Self.followGap else { return startSwing() }   // a seek
+        angle = target
+        draw()
     }
+
+    private func stopFollow() {
+        followTimer?.invalidate()
+        followTimer = nil
+    }
+}
+
+/// Calls back on every display refresh (a display link needs an Objective-C target).
+private final class LinkTarget: NSObject {
+    private let action: @MainActor () -> Void
+    init(_ action: @escaping @MainActor () -> Void) { self.action = action }
+    @MainActor @objc func tick(_ link: CADisplayLink) { action() }
 }

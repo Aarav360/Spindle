@@ -11,14 +11,21 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let changed: () -> Void
     private let clearPile: () -> Void
     private let clearSleeves: () -> Void
+    private let styleChanged: () -> Void
+    private let currentLyric: () -> String?
     private var window: NSWindow?
     private var model: SettingsModel?
 
+    /// `styleChanged` is the light path for lyric looks, which change many times a second
+    /// while a slider moves; `currentLyric` is the line showing now, for the preview.
     init(settings: Settings, display: DisplayModel, changed: @escaping () -> Void,
+         styleChanged: @escaping () -> Void, currentLyric: @escaping () -> String?,
          clearPile: @escaping () -> Void, clearSleeves: @escaping () -> Void) {
         self.settings = settings
         self.display = display
         self.changed = changed
+        self.styleChanged = styleChanged
+        self.currentLyric = currentLyric
         self.clearPile = clearPile
         self.clearSleeves = clearSleeves
     }
@@ -48,7 +55,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func refresh() {
         guard let window else { return }
         let page = model?.page ?? .scene
-        let m = SettingsModel(settings: settings, changed: changed)
+        let m = SettingsModel(settings: settings, changed: changed, styleChanged: styleChanged, currentLyric: currentLyric)
         m.page = page
         model = m
         let host = NSHostingController(rootView: SettingsView(model: m, display: display,
@@ -58,6 +65,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        model?.flushStyle()
         window?.contentViewController = nil
         window = nil
         model = nil
@@ -66,7 +74,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
 /// The sections in the sidebar.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case scene, music, nowPlaying, desktop, displays, menuBar, general
+    case scene, music, nowPlaying, lyrics, desktop, displays, menuBar, general
 
     var id: String { rawValue }
 
@@ -75,6 +83,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .scene: return "Scene"
         case .music: return "Music App"
         case .nowPlaying: return "Now Playing"
+        case .lyrics: return "Lyrics"
         case .desktop: return "Desktop"
         case .displays: return "Displays"
         case .menuBar: return "Menu Bar"
@@ -87,6 +96,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .scene: return "photo.on.rectangle"
         case .music: return "music.note.list"
         case .nowPlaying: return "music.note"
+        case .lyrics: return "quote.bubble"
         case .desktop: return "menubar.dock.rectangle"
         case .displays: return "display.2"
         case .menuBar: return "menubar.rectangle"
@@ -99,6 +109,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .scene: return .orange
         case .music: return .red
         case .nowPlaying: return .pink
+        case .lyrics: return .purple
         case .desktop: return .teal
         case .displays: return .blue
         case .menuBar: return .indigo
@@ -111,7 +122,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .scene: return ["room", "late night", "close-up", "wallpaper", "background"]
         case .music: return ["kaset", "youtube", "apple music", "spotify", "player", "source", "app"]
-        case .nowPlaying: return ["song", "card", "lyrics", "subtitles", "wall"]
+        case .nowPlaying: return ["song", "card", "pile", "sleeves", "recently played"]
+        case .lyrics: return ["lyrics", "subtitles", "wall", "font", "size", "colour", "color", "shadow", "glow",
+                              "timing", "offset", "sync", "paused"]
         case .desktop: return ["icons", "widgets", "hide", "files", "reveal"]
         case .displays: return ["monitor", "screen", "external"]
         case .menuBar: return ["shortcuts", "menu", "quick"]
@@ -122,7 +135,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// Sidebar groups.
     static let groups: [(String, [SettingsPage])] = [
         ("Look", [.scene]),
-        ("Listen", [.music, .nowPlaying]),
+        ("Listen", [.music, .nowPlaying, .lyrics]),
         ("Mac", [.desktop, .displays, .menuBar]),
         ("App", [.general]),
     ]
@@ -142,7 +155,7 @@ final class SettingsModel {
     let thumbnails: [String: NSImage]
     let displays: [Display]
     var loginMessage: String?
-    var page: SettingsPage = .scene
+    var page: SettingsPage = .scene { didSet { if page != oldValue { loadPreview() } } }
     /// A wide picture of the current scene, for the banner header.
     var banner: NSImage?
 
@@ -156,9 +169,25 @@ final class SettingsModel {
             }
             banner = Self.bannerImage(sceneFolder)
             changed()
+            preview = nil
+            loadPreview()
         }
     }
     var lyrics: LyricsStyle { didSet { settings.lyrics = lyrics; changed() } }
+    /// Seconds later (or earlier, below 0) than the player says.
+    var lyricsOffset: Double { didSet { settings.lyricsOffset = lyricsOffset; changed() } }
+    var paused: PausedLyrics { didSet { settings.pausedLyrics = paused; styleChanged() } }
+    /// The wall lyric's look. Saved and sent to the desktop at most ten times a second while
+    /// a slider moves, and once more when it stops.
+    var wallStyle: WallLyricStyle { didSet { if wallStyle != oldValue { styleEdited() } } }
+    /// The scene's wall, while the Lyrics page is open (let go when leaving it).
+    var preview: WallPreview?
+    /// Previewing on another scene's wall, because this one has none.
+    var previewElsewhere = false
+    @ObservationIgnored let currentLyric: () -> String?
+    @ObservationIgnored private let styleChanged: () -> Void
+    @ObservationIgnored private var styleTimer: Timer?
+    @ObservationIgnored private var styleSent = 0.0
     var songCard: Bool { didSet { settings.showSongCard = songCard; changed() } }
     var musicSource: MusicSource { didSet { settings.musicSource = musicSource; changed() } }
     /// Each app's own icon, for the ones installed.
@@ -169,11 +198,17 @@ final class SettingsModel {
     var openAtLogin: Bool
     let canOpenAtLogin = Bundle.main.bundleURL.pathExtension == "app"
 
-    init(settings: Settings, changed: @escaping () -> Void) {
+    init(settings: Settings, changed: @escaping () -> Void, styleChanged: @escaping () -> Void = {},
+         currentLyric: @escaping () -> String? = { nil }) {
         self.settings = settings
         self.changed = changed
+        self.styleChanged = styleChanged
+        self.currentLyric = currentLyric
         sceneFolder = settings.sceneFolder
         lyrics = settings.lyrics
+        lyricsOffset = settings.lyricsOffset
+        paused = settings.pausedLyrics
+        wallStyle = settings.wallLyricStyle
         songCard = settings.showSongCard
         musicSource = settings.musicSource
         var icons: [MusicApp: NSImage] = [:]
@@ -200,6 +235,42 @@ final class SettingsModel {
 
     private static func bannerImage(_ folder: String) -> NSImage? {
         SceneAssets.thumbnail(named: folder, maxPixels: 1400).map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+    }
+
+    /// Loads the wall to preview lyrics on while the Lyrics page is open, and lets it go after.
+    private func loadPreview() {
+        guard page == .lyrics else { preview = nil; return }
+        guard preview == nil else { return }
+        if let p = SceneAssets.wallPreview(named: sceneFolder) {
+            preview = p
+            previewElsewhere = false
+        } else {
+            preview = SceneAssets.wallPreview(named: SceneChoice.listeningRoom.rawValue)
+            previewElsewhere = true
+        }
+    }
+
+    private func styleEdited() {
+        let now = CACurrentMediaTime()
+        if now - styleSent >= 0.1 {
+            flushStyle()
+        } else if styleTimer == nil {
+            let t = Timer(timeInterval: 0.1 - (now - styleSent), repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.flushStyle() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            styleTimer = t
+        }
+    }
+
+    /// Saves the wall style and shows it on the desktop now.
+    func flushStyle() {
+        styleTimer?.invalidate()
+        styleTimer = nil
+        styleSent = CACurrentMediaTime()
+        guard settings.wallLyricStyle != wallStyle else { return }
+        settings.wallLyricStyle = wallStyle
+        styleChanged()
     }
 
     func setOpenAtLogin(_ on: Bool) {
@@ -294,6 +365,7 @@ struct SettingsView: View {
         case .scene: scenePage
         case .music: musicPage
         case .nowPlaying: nowPlayingPage
+        case .lyrics: LyricsPage(model: model)
         case .desktop: desktopPage
         case .displays: displaysPage
         case .menuBar: menuBarPage
@@ -394,21 +466,6 @@ struct SettingsView: View {
                 }
                 if model.sceneFolder == "turntable-only" {
                     Note("There are no sleeves on your own wallpaper.")
-                }
-            }
-            Card(title: "Lyrics",
-                 footer: "Lyrics come from LRCLIB (lrclib.net), a free, open lyrics database. Only the song's title, artist, album and length are sent, once per song, and only while lyrics are on.") {
-                Row(symbol: "quote.bubble", tint: .pink, title: "Synced lyrics",
-                    detail: "The line being sung, as the song plays.") {
-                    Picker("", selection: $model.lyrics) {
-                        ForEach(LyricsStyle.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 250)
-                }
-                if model.lyrics == .wall && model.sceneFolder == "turntable-only" {
-                    Note("There's no wall on your own wallpaper, so lyrics show as subtitles.")
                 }
             }
         }
@@ -531,7 +588,7 @@ struct SettingsView: View {
 }
 
 /// A rounded group of rows with a heading, like System Settings.
-private struct Card<Content: View>: View {
+struct Card<Content: View>: View {
     var title: String
     var footer: String? = nil
     @ViewBuilder var content: Content
@@ -549,7 +606,7 @@ private struct Card<Content: View>: View {
 }
 
 /// A setting: a tinted icon, a title and a line of explanation, and its control on the right.
-private struct Row<Control: View>: View {
+struct Row<Control: View>: View {
     var symbol: String
     var tint: Color
     var title: String
@@ -572,7 +629,7 @@ private struct Row<Control: View>: View {
 }
 
 /// A white symbol on a rounded square of colour.
-private struct IconTile: View {
+struct IconTile: View {
     var symbol: String
     var tint: Color
     var size: CGFloat
@@ -586,7 +643,7 @@ private struct IconTile: View {
     }
 }
 
-private struct Note: View {
+struct Note: View {
     var text: String
     init(_ text: String) { self.text = text }
 

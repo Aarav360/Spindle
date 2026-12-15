@@ -286,9 +286,9 @@
  },
  "arm": {
   "rect": [
-   1240,
+   1246,
    822,
-   887,
+   880,
    462
   ],
   "frames": [
@@ -298,187 +298,911 @@
    },
    {
     "file": "arm/001.png",
-    "angle": -93.0
+    "angle": -92.2
    },
    {
     "file": "arm/002.png",
-    "angle": -94.0
+    "angle": -92.4
    },
    {
     "file": "arm/003.png",
-    "angle": -95.0
+    "angle": -92.6
    },
    {
     "file": "arm/004.png",
-    "angle": -96.0
+    "angle": -92.8
    },
    {
     "file": "arm/005.png",
-    "angle": -97.0
+    "angle": -93.0
    },
    {
     "file": "arm/006.png",
-    "angle": -98.0
+    "angle": -93.2
    },
    {
     "file": "arm/007.png",
-    "angle": -99.0
+    "angle": -93.4
    },
    {
     "file": "arm/008.png",
-    "angle": -100.0
+    "angle": -93.6
    },
    {
     "file": "arm/009.png",
-    "angle": -101.0
+    "angle": -93.8
    },
    {
     "file": "arm/010.png",
-    "angle": -102.0
+    "angle": -94.0
    },
    {
     "file": "arm/011.png",
-    "angle": -103.0
+    "angle": -94.2
    },
    {
     "file": "arm/012.png",
-    "angle": -104.0
+    "angle": -94.4
    },
    {
     "file": "arm/013.png",
-    "angle": -105.0
+    "angle": -94.6
    },
    {
     "file": "arm/014.png",
-    "angle": -106.0
+    "angle": -94.8
    },
    {
     "file": "arm/015.png",
-    "angle": -107.0
+    "angle": -95.0
    },
    {
     "file": "arm/016.png",
-    "angle": -108.0
+    "angle": -95.2
    },
    {
     "file": "arm/017.png",
-    "angle": -109.0
+    "angle": -95.4
    },
    {
     "file": "arm/018.png",
-    "angle": -110.0
+    "angle": -95.6
    },
    {
     "file": "arm/019.png",
-    "angle": -111.0
+    "angle": -95.8
    },
    {
     "file": "arm/020.png",
-    "angle": -112.0
+    "angle": -96.0
    },
    {
     "file": "arm/021.png",
-    "angle": -113.0
+    "angle": -96.2
    },
    {
     "file": "arm/022.png",
-    "angle": -114.0
+    "angle": -96.4
    },
    {
     "file": "arm/023.png",
-    "angle": -115.0
+    "angle": -96.6
    },
    {
     "file": "arm/024.png",
-    "angle": -116.0
+    "angle": -96.8
    },
    {
     "file": "arm/025.png",
-    "angle": -117.0
+    "angle": -97.0
    },
    {
     "file": "arm/026.png",
-    "angle": -118.0
+    "angle": -97.2
    },
    {
     "file": "arm/027.png",
-    "angle": -119.0
+    "angle": -97.4
    },
    {
     "file": "arm/028.png",
-    "angle": -120.0
+    "angle": -97.6
    },
    {
     "file": "arm/029.png",
-    "angle": -121.0
+    "angle": -97.8
    },
    {
     "file": "arm/030.png",
-    "angle": -122.0
+    "angle": -98.0
    },
    {
     "file": "arm/031.png",
-    "angle": -123.0
+    "angle": -98.2
    },
    {
     "file": "arm/032.png",
-    "angle": -124.0
+    "angle": -98.4
    },
    {
     "file": "arm/033.png",
-    "angle": -125.0
+    "angle": -98.6
    },
    {
     "file": "arm/034.png",
-    "angle": -126.0
+    "angle": -98.8
    },
    {
     "file": "arm/035.png",
-    "angle": -127.0
+    "angle": -99.0
    },
    {
     "file": "arm/036.png",
-    "angle": -128.0
+    "angle": -99.2
    },
    {
     "file": "arm/037.png",
-    "angle": -129.0
+    "angle": -99.4
    },
    {
     "file": "arm/038.png",
-    "angle": -130.0
+    "angle": -99.6
    },
    {
     "file": "arm/039.png",
-    "angle": -131.0
+    "angle": -99.8
    },
    {
     "file": "arm/040.png",
-    "angle": -132.0
+    "angle": -100.0
    },
    {
     "file": "arm/041.png",
-    "angle": -133.0
+    "angle": -100.2
    },
    {
     "file": "arm/042.png",
-    "angle": -134.0
+    "angle": -100.4
    },
    {
     "file": "arm/043.png",
-    "angle": -135.0
+    "angle": -100.6
    },
    {
     "file": "arm/044.png",
-    "angle": -136.0
+    "angle": -100.8
    },
    {
     "file": "arm/045.png",
-    "angle": -137.0
+    "angle": -101.0
    },
    {
     "file": "arm/046.png",
-    "angle": -138.0
+    "angle": -101.2
+   },
+   {
+    "file": "arm/047.png",
+    "angle": -101.4
+   },
+   {
+    "file": "arm/048.png",
+    "angle": -101.6
+   },
+   {
+    "file": "arm/049.png",
+    "angle": -101.8
+   },
+   {
+    "file": "arm/050.png",
+    "angle": -102.0
+   },
+   {
+    "file": "arm/051.png",
+    "angle": -102.2
+   },
+   {
+    "file": "arm/052.png",
+    "angle": -102.4
+   },
+   {
+    "file": "arm/053.png",
+    "angle": -102.6
+   },
+   {
+    "file": "arm/054.png",
+    "angle": -102.8
+   },
+   {
+    "file": "arm/055.png",
+    "angle": -103.0
+   },
+   {
+    "file": "arm/056.png",
+    "angle": -103.2
+   },
+   {
+    "file": "arm/057.png",
+    "angle": -103.4
+   },
+   {
+    "file": "arm/058.png",
+    "angle": -103.6
+   },
+   {
+    "file": "arm/059.png",
+    "angle": -103.8
+   },
+   {
+    "file": "arm/060.png",
+    "angle": -104.0
+   },
+   {
+    "file": "arm/061.png",
+    "angle": -104.2
+   },
+   {
+    "file": "arm/062.png",
+    "angle": -104.4
+   },
+   {
+    "file": "arm/063.png",
+    "angle": -104.6
+   },
+   {
+    "file": "arm/064.png",
+    "angle": -104.8
+   },
+   {
+    "file": "arm/065.png",
+    "angle": -105.0
+   },
+   {
+    "file": "arm/066.png",
+    "angle": -105.2
+   },
+   {
+    "file": "arm/067.png",
+    "angle": -105.4
+   },
+   {
+    "file": "arm/068.png",
+    "angle": -105.6
+   },
+   {
+    "file": "arm/069.png",
+    "angle": -105.8
+   },
+   {
+    "file": "arm/070.png",
+    "angle": -106.0
+   },
+   {
+    "file": "arm/071.png",
+    "angle": -106.2
+   },
+   {
+    "file": "arm/072.png",
+    "angle": -106.4
+   },
+   {
+    "file": "arm/073.png",
+    "angle": -106.6
+   },
+   {
+    "file": "arm/074.png",
+    "angle": -106.8
+   },
+   {
+    "file": "arm/075.png",
+    "angle": -107.0
+   },
+   {
+    "file": "arm/076.png",
+    "angle": -107.2
+   },
+   {
+    "file": "arm/077.png",
+    "angle": -107.4
+   },
+   {
+    "file": "arm/078.png",
+    "angle": -107.6
+   },
+   {
+    "file": "arm/079.png",
+    "angle": -107.8
+   },
+   {
+    "file": "arm/080.png",
+    "angle": -108.0
+   },
+   {
+    "file": "arm/081.png",
+    "angle": -108.2
+   },
+   {
+    "file": "arm/082.png",
+    "angle": -108.4
+   },
+   {
+    "file": "arm/083.png",
+    "angle": -108.6
+   },
+   {
+    "file": "arm/084.png",
+    "angle": -108.8
+   },
+   {
+    "file": "arm/085.png",
+    "angle": -109.0
+   },
+   {
+    "file": "arm/086.png",
+    "angle": -109.2
+   },
+   {
+    "file": "arm/087.png",
+    "angle": -109.4
+   },
+   {
+    "file": "arm/088.png",
+    "angle": -109.6
+   },
+   {
+    "file": "arm/089.png",
+    "angle": -109.8
+   },
+   {
+    "file": "arm/090.png",
+    "angle": -110.0
+   },
+   {
+    "file": "arm/091.png",
+    "angle": -110.2
+   },
+   {
+    "file": "arm/092.png",
+    "angle": -110.4
+   },
+   {
+    "file": "arm/093.png",
+    "angle": -110.6
+   },
+   {
+    "file": "arm/094.png",
+    "angle": -110.8
+   },
+   {
+    "file": "arm/095.png",
+    "angle": -111.0
+   },
+   {
+    "file": "arm/096.png",
+    "angle": -111.2
+   },
+   {
+    "file": "arm/097.png",
+    "angle": -111.4
+   },
+   {
+    "file": "arm/098.png",
+    "angle": -111.6
+   },
+   {
+    "file": "arm/099.png",
+    "angle": -111.8
+   },
+   {
+    "file": "arm/100.png",
+    "angle": -112.0
+   },
+   {
+    "file": "arm/101.png",
+    "angle": -112.2
+   },
+   {
+    "file": "arm/102.png",
+    "angle": -112.4
+   },
+   {
+    "file": "arm/103.png",
+    "angle": -112.6
+   },
+   {
+    "file": "arm/104.png",
+    "angle": -112.8
+   },
+   {
+    "file": "arm/105.png",
+    "angle": -113.0
+   },
+   {
+    "file": "arm/106.png",
+    "angle": -113.2
+   },
+   {
+    "file": "arm/107.png",
+    "angle": -113.4
+   },
+   {
+    "file": "arm/108.png",
+    "angle": -113.6
+   },
+   {
+    "file": "arm/109.png",
+    "angle": -113.8
+   },
+   {
+    "file": "arm/110.png",
+    "angle": -114.0
+   },
+   {
+    "file": "arm/111.png",
+    "angle": -114.2
+   },
+   {
+    "file": "arm/112.png",
+    "angle": -114.4
+   },
+   {
+    "file": "arm/113.png",
+    "angle": -114.6
+   },
+   {
+    "file": "arm/114.png",
+    "angle": -114.8
+   },
+   {
+    "file": "arm/115.png",
+    "angle": -115.0
+   },
+   {
+    "file": "arm/116.png",
+    "angle": -115.2
+   },
+   {
+    "file": "arm/117.png",
+    "angle": -115.4
+   },
+   {
+    "file": "arm/118.png",
+    "angle": -115.6
+   },
+   {
+    "file": "arm/119.png",
+    "angle": -115.8
+   },
+   {
+    "file": "arm/120.png",
+    "angle": -116.0
+   },
+   {
+    "file": "arm/121.png",
+    "angle": -116.2
+   },
+   {
+    "file": "arm/122.png",
+    "angle": -116.4
+   },
+   {
+    "file": "arm/123.png",
+    "angle": -116.6
+   },
+   {
+    "file": "arm/124.png",
+    "angle": -116.8
+   },
+   {
+    "file": "arm/125.png",
+    "angle": -117.0
+   },
+   {
+    "file": "arm/126.png",
+    "angle": -117.2
+   },
+   {
+    "file": "arm/127.png",
+    "angle": -117.4
+   },
+   {
+    "file": "arm/128.png",
+    "angle": -117.6
+   },
+   {
+    "file": "arm/129.png",
+    "angle": -117.8
+   },
+   {
+    "file": "arm/130.png",
+    "angle": -118.0
+   },
+   {
+    "file": "arm/131.png",
+    "angle": -118.2
+   },
+   {
+    "file": "arm/132.png",
+    "angle": -118.4
+   },
+   {
+    "file": "arm/133.png",
+    "angle": -118.6
+   },
+   {
+    "file": "arm/134.png",
+    "angle": -118.8
+   },
+   {
+    "file": "arm/135.png",
+    "angle": -119.0
+   },
+   {
+    "file": "arm/136.png",
+    "angle": -119.2
+   },
+   {
+    "file": "arm/137.png",
+    "angle": -119.4
+   },
+   {
+    "file": "arm/138.png",
+    "angle": -119.6
+   },
+   {
+    "file": "arm/139.png",
+    "angle": -119.8
+   },
+   {
+    "file": "arm/140.png",
+    "angle": -120.0
+   },
+   {
+    "file": "arm/141.png",
+    "angle": -120.2
+   },
+   {
+    "file": "arm/142.png",
+    "angle": -120.4
+   },
+   {
+    "file": "arm/143.png",
+    "angle": -120.6
+   },
+   {
+    "file": "arm/144.png",
+    "angle": -120.8
+   },
+   {
+    "file": "arm/145.png",
+    "angle": -121.0
+   },
+   {
+    "file": "arm/146.png",
+    "angle": -121.2
+   },
+   {
+    "file": "arm/147.png",
+    "angle": -121.4
+   },
+   {
+    "file": "arm/148.png",
+    "angle": -121.6
+   },
+   {
+    "file": "arm/149.png",
+    "angle": -121.8
+   },
+   {
+    "file": "arm/150.png",
+    "angle": -122.0
+   },
+   {
+    "file": "arm/151.png",
+    "angle": -122.2
+   },
+   {
+    "file": "arm/152.png",
+    "angle": -122.4
+   },
+   {
+    "file": "arm/153.png",
+    "angle": -122.6
+   },
+   {
+    "file": "arm/154.png",
+    "angle": -122.8
+   },
+   {
+    "file": "arm/155.png",
+    "angle": -123.0
+   },
+   {
+    "file": "arm/156.png",
+    "angle": -123.2
+   },
+   {
+    "file": "arm/157.png",
+    "angle": -123.4
+   },
+   {
+    "file": "arm/158.png",
+    "angle": -123.6
+   },
+   {
+    "file": "arm/159.png",
+    "angle": -123.8
+   },
+   {
+    "file": "arm/160.png",
+    "angle": -124.0
+   },
+   {
+    "file": "arm/161.png",
+    "angle": -124.2
+   },
+   {
+    "file": "arm/162.png",
+    "angle": -124.4
+   },
+   {
+    "file": "arm/163.png",
+    "angle": -124.6
+   },
+   {
+    "file": "arm/164.png",
+    "angle": -124.8
+   },
+   {
+    "file": "arm/165.png",
+    "angle": -125.0
+   },
+   {
+    "file": "arm/166.png",
+    "angle": -125.2
+   },
+   {
+    "file": "arm/167.png",
+    "angle": -125.4
+   },
+   {
+    "file": "arm/168.png",
+    "angle": -125.6
+   },
+   {
+    "file": "arm/169.png",
+    "angle": -125.8
+   },
+   {
+    "file": "arm/170.png",
+    "angle": -126.0
+   },
+   {
+    "file": "arm/171.png",
+    "angle": -126.2
+   },
+   {
+    "file": "arm/172.png",
+    "angle": -126.4
+   },
+   {
+    "file": "arm/173.png",
+    "angle": -126.6
+   },
+   {
+    "file": "arm/174.png",
+    "angle": -126.8
+   },
+   {
+    "file": "arm/175.png",
+    "angle": -127.0
+   },
+   {
+    "file": "arm/176.png",
+    "angle": -127.2
+   },
+   {
+    "file": "arm/177.png",
+    "angle": -127.4
+   },
+   {
+    "file": "arm/178.png",
+    "angle": -127.6
+   },
+   {
+    "file": "arm/179.png",
+    "angle": -127.8
+   },
+   {
+    "file": "arm/180.png",
+    "angle": -128.0
+   },
+   {
+    "file": "arm/181.png",
+    "angle": -128.2
+   },
+   {
+    "file": "arm/182.png",
+    "angle": -128.4
+   },
+   {
+    "file": "arm/183.png",
+    "angle": -128.6
+   },
+   {
+    "file": "arm/184.png",
+    "angle": -128.8
+   },
+   {
+    "file": "arm/185.png",
+    "angle": -129.0
+   },
+   {
+    "file": "arm/186.png",
+    "angle": -129.2
+   },
+   {
+    "file": "arm/187.png",
+    "angle": -129.4
+   },
+   {
+    "file": "arm/188.png",
+    "angle": -129.6
+   },
+   {
+    "file": "arm/189.png",
+    "angle": -129.8
+   },
+   {
+    "file": "arm/190.png",
+    "angle": -130.0
+   },
+   {
+    "file": "arm/191.png",
+    "angle": -130.2
+   },
+   {
+    "file": "arm/192.png",
+    "angle": -130.4
+   },
+   {
+    "file": "arm/193.png",
+    "angle": -130.6
+   },
+   {
+    "file": "arm/194.png",
+    "angle": -130.8
+   },
+   {
+    "file": "arm/195.png",
+    "angle": -131.0
+   },
+   {
+    "file": "arm/196.png",
+    "angle": -131.2
+   },
+   {
+    "file": "arm/197.png",
+    "angle": -131.4
+   },
+   {
+    "file": "arm/198.png",
+    "angle": -131.6
+   },
+   {
+    "file": "arm/199.png",
+    "angle": -131.8
+   },
+   {
+    "file": "arm/200.png",
+    "angle": -132.0
+   },
+   {
+    "file": "arm/201.png",
+    "angle": -132.2
+   },
+   {
+    "file": "arm/202.png",
+    "angle": -132.4
+   },
+   {
+    "file": "arm/203.png",
+    "angle": -132.6
+   },
+   {
+    "file": "arm/204.png",
+    "angle": -132.8
+   },
+   {
+    "file": "arm/205.png",
+    "angle": -133.0
+   },
+   {
+    "file": "arm/206.png",
+    "angle": -133.2
+   },
+   {
+    "file": "arm/207.png",
+    "angle": -133.4
+   },
+   {
+    "file": "arm/208.png",
+    "angle": -133.6
+   },
+   {
+    "file": "arm/209.png",
+    "angle": -133.8
+   },
+   {
+    "file": "arm/210.png",
+    "angle": -134.0
+   },
+   {
+    "file": "arm/211.png",
+    "angle": -134.2
+   },
+   {
+    "file": "arm/212.png",
+    "angle": -134.4
+   },
+   {
+    "file": "arm/213.png",
+    "angle": -134.6
+   },
+   {
+    "file": "arm/214.png",
+    "angle": -134.8
+   },
+   {
+    "file": "arm/215.png",
+    "angle": -135.0
+   },
+   {
+    "file": "arm/216.png",
+    "angle": -135.2
+   },
+   {
+    "file": "arm/217.png",
+    "angle": -135.4
+   },
+   {
+    "file": "arm/218.png",
+    "angle": -135.6
+   },
+   {
+    "file": "arm/219.png",
+    "angle": -135.8
+   },
+   {
+    "file": "arm/220.png",
+    "angle": -136.0
+   },
+   {
+    "file": "arm/221.png",
+    "angle": -136.2
+   },
+   {
+    "file": "arm/222.png",
+    "angle": -136.4
+   },
+   {
+    "file": "arm/223.png",
+    "angle": -136.6
+   },
+   {
+    "file": "arm/224.png",
+    "angle": -136.8
+   },
+   {
+    "file": "arm/225.png",
+    "angle": -137.0
+   },
+   {
+    "file": "arm/226.png",
+    "angle": -137.2
+   },
+   {
+    "file": "arm/227.png",
+    "angle": -137.4
    }
   ],
   "restAngle": -92.0,

@@ -14,8 +14,8 @@ final class SceneAssets {
     let masks: [CGImage?]
     let placeholders: [String: CGImage]
     let cardMask: CGImage?
-    /// The colour lyrics are painted on the wall in: cream, dimmed to the wall's light.
-    let wallInk: NSColor
+    /// How much the wall's light dims lyrics painted on it, 0 to 1 (1: full strength).
+    let wallLight: CGFloat
     /// How card stock lying where the card pile goes is lit; `nil` if the scene has no pile.
     let pileLight: PixelMap?
 
@@ -30,8 +30,7 @@ final class SceneAssets {
         placeholders = layout.placeholderCovers.compactMapValues { Self.image(base.appending(path: $0)) }
         cardMask = layout.card.flatMap { Self.image(base.appending(path: $0.mask)) }
         let light = Self.wallBrightness(base.appending(path: layout.plate), layout: layout)
-        let k = min(1, 0.30 + 2.4 * light)
-        wallInk = NSColor(srgbRed: 1.0 * k, green: 0.93 * k, blue: 0.80 * k, alpha: 0.88)
+        wallLight = Self.wallLight(brightness: light)
         pileLight = layout.pile.flatMap { Self.image(base.appending(path: $0.light)) }.flatMap { PixelMap($0) }
     }
 
@@ -45,6 +44,38 @@ final class SceneAssets {
         let crop = CGRect(x: r[0] - 2, y: r[1] - 2, width: r[2] + 4, height: r[3] + 4)
         return PixelMap(plate, crop: crop).map { ($0, crop.origin) }
     }()
+
+    /// Lyrics are dimmed less on a bright wall than a dark one.
+    private static func wallLight(brightness: CGFloat) -> CGFloat { min(1, 0.30 + 2.4 * brightness) }
+
+    /// For the lyric preview in Settings: the part of scene `name`'s picture around the wall,
+    /// where the wall's corners fall in it, and its light. `nil` if the scene has no wall.
+    static func wallPreview(named name: String) -> WallPreview? {
+        for base in folders(named: name) {
+            guard let data = try? Data(contentsOf: base.appending(path: "scene.json")),
+                  let layout = try? JSONDecoder().decode(SceneLayout.self, from: data) else { continue }
+            guard let wall = layout.wall else { return nil }
+            let url = base.appending(path: layout.plate)
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let picture = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 1600] as CFDictionary) else { return nil }
+            // The wall with some room around it, as a wide strip (corners are 0-1, origin top left).
+            let xs = wall.map { $0[0] }, ys = wall.map { $0[1] }
+            let w = xs.max()! - xs.min()!, h = ys.max()! - ys.min()!
+            let aspect = Double(picture.width) / Double(picture.height), strip = 3.4   // the strip's width to height
+            let cw = min(1, max(w * 1.3, h * 1.2 * strip / aspect)), ch = min(1, cw * aspect / strip)
+            let cx = min(max((xs.min()! + xs.max()!) / 2 - cw / 2, 0), 1 - cw)
+            let cy = min(max((ys.min()! + ys.max()!) / 2 - ch / 2, 0), 1 - ch)
+            let crop = CGRect(x: cx * Double(picture.width), y: cy * Double(picture.height),
+                              width: cw * Double(picture.width), height: ch * Double(picture.height)).integral
+            guard let image = picture.cropping(to: crop) else { return nil }
+            let corners = wall.map { CGPoint(x: ($0[0] - cx) / cw, y: ($0[1] - cy) / ch) }
+            return WallPreview(image: image, corners: corners,
+                               light: wallLight(brightness: wallBrightness(url, layout: layout)))
+        }
+        return nil
+    }
 
     /// How bright the wall is where lyrics go, 0 to 1, from a small thumbnail of the plate.
     private static func wallBrightness(_ url: URL, layout: SceneLayout) -> CGFloat {
@@ -122,7 +153,7 @@ final class SceneAssets {
         guard layout.arm.frames.indices.contains(index) else { return nil }
         if let hit = armCache[index] { return hit }
         guard let img = Self.image(base.appending(path: layout.arm.frames[index].file)) else { return nil }
-        if armCache.count >= 4, let far = armCache.keys.max(by: { abs($0 - index) < abs($1 - index) }) {
+        if armCache.count >= 6, let far = armCache.keys.max(by: { abs($0 - index) < abs($1 - index) }) {
             armCache[far] = nil
         }
         armCache[index] = img
@@ -134,4 +165,12 @@ final class SceneAssets {
         return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: decodeNow,
                                                         kCGImageSourceShouldCache: cache] as CFDictionary)
     }
+}
+
+/// A piece of a scene's picture around its wall, for previewing lyrics in Settings.
+struct WallPreview {
+    let image: CGImage
+    /// The wall's corners in `image`, 0 to 1 with the origin top left, in `scene.json`'s order.
+    let corners: [CGPoint]
+    let light: CGFloat
 }

@@ -168,9 +168,36 @@ public struct ArmPlan: Equatable, Sendable {
     public func frameIndex(progress: Double) -> Int {
         frameIndex(for: angle(progress: progress))
     }
+}
 
-    /// Frame indices to step through, one per tick, from `from` to `to` inclusive.
-    public static func steps(from: Int, to: Int) -> [Int] {
-        from <= to ? Array(from...to) : Array((to...from).reversed())
+/// How the arm moves toward where it should be, one tick at a time: fast while it's far
+/// off, easing off as it closes in, never past the target, then locked on.
+/// Positions are the arm's angle in degrees; speeds are degrees per second.
+public enum ArmChase {
+    /// The fastest the arm swings: rest to the lead-in (about 24°) in under a second.
+    public static let topSpeed = 45.0
+    /// How quickly it can get up to speed, degrees per second per second.
+    public static let acceleration = 220.0
+    /// Near the target the speed is at most this times the distance left: an easing-off that
+    /// starts about three degrees out.
+    public static let braking = 14.0
+    /// Closer than this, it is on target.
+    public static let lock = 0.03
+
+    /// One tick of `dt` seconds from `position` moving at `velocity`, toward `target`.
+    /// Returns the new position and velocity; on arrival the position is exactly `target`
+    /// and the velocity 0.
+    public static func step(position: Double, velocity: Double, target: Double, dt: Double) -> (position: Double, velocity: Double) {
+        let gap = target - position
+        guard abs(gap) > lock, dt > 0 else { return (target, 0) }
+        let direction: Double = gap > 0 ? 1 : -1
+        // Speed toward the target; moving away (the target just changed sides) counts as 0.
+        let speed = max(velocity * direction, 0)
+        let wanted = min(topSpeed, braking * abs(gap))
+        let next = min(speed + acceleration * dt, wanted)   // speeds up gradually, brakes at once
+        let move = min(next * dt, abs(gap))
+        let p = position + direction * move
+        if abs(target - p) <= lock { return (target, 0) }
+        return (p, direction * next)
     }
 }

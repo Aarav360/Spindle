@@ -29,6 +29,9 @@ enum TurntableApp {
 ///   --demo-pile N           with --demo: start with N song cards already tossed beside the stand
 ///   --settings [SECTION]    open the Settings window at launch (scene, nowPlaying, desktop, …)
 ///   --hide-icons            cover the desktop icons and widgets, just this run
+///   --lyric-style JSON      the wall lyric's look, just this run, e.g. '{"shadow":"glow","size":1.3}'
+///                           (keys as in WallLyricStyle; anything left out is the default)
+///   --paused-lyrics JSON    what lyrics do while paused, just this run, e.g. '{"mode":"dim","delay":0}'
 struct LaunchOptions {
     var demo: PlaybackState?
     var snapshotPath: String?
@@ -45,7 +48,11 @@ struct LaunchOptions {
 
     /// Settings given on the command line don't change the saved ones.
     var hideIcons = false
-    var overridesSettings: Bool { scene != nil || lyrics != nil || hideIcons }
+    var lyricStyle: WallLyricStyle?
+    var pausedLyrics: PausedLyrics?
+    var overridesSettings: Bool {
+        scene != nil || lyrics != nil || hideIcons || lyricStyle != nil || pausedLyrics != nil
+    }
 
     init(_ args: [String] = CommandLine.arguments) {
         func value(after flag: String) -> String? {
@@ -65,6 +72,8 @@ struct LaunchOptions {
         openSettings = args.contains("--settings")
         settingsPage = value(after: "--settings").flatMap { $0.hasPrefix("--") ? nil : $0 }
         hideIcons = args.contains("--hide-icons")
+        lyricStyle = value(after: "--lyric-style").flatMap { try? JSONDecoder().decode(WallLyricStyle.self, from: Data($0.utf8)) }
+        pausedLyrics = value(after: "--paused-lyrics").flatMap { try? JSONDecoder().decode(PausedLyrics.self, from: Data($0.utf8)) }
     }
 }
 
@@ -85,6 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shownHideIcons = false
     private var shownSource: MusicSource = .kaset
     private var settingsWindow: SettingsWindowController!
+    /// The lyric line showing now, if any.
+    private var currentLyric: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         assets = loadAssets()
@@ -94,7 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor = makeMonitor()
         monitor.onChange = { [weak self] in self?.nowPlayingChanged() }
         lyrics = LyricsController(position: { [weak self] in self?.monitor.estimatedPosition() })
-        lyrics.onLine = { [weak self] line in self?.windows?.showLyric(line) }
+        lyrics.onLine = { [weak self] line in
+            self?.currentLyric = line
+            self?.windows?.showLyric(line)
+        }
         model.trackProgress = { [weak self] in
             guard let np = self?.monitor.nowPlaying, !np.isAd,
                   let position = np.position, let duration = np.duration, duration > 0 else { return nil }
@@ -125,9 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shownDisplays = settings.hiddenDisplays
         shownHideIcons = settings.hideDesktopIcons
         lyrics.enabled = settings.lyrics != .off
+        lyrics.offset = settings.lyricsOffset
         if let line = options.lyric { windows.showLyric(line) }
         settingsWindow = SettingsWindowController(settings: settings, display: model,
                                                   changed: { [weak self] in self?.settingsChanged() },
+                                                  styleChanged: { [weak self] in self?.lyricLookChanged() },
+                                                  currentLyric: { [weak self] in self?.currentLyric },
                                                   clearPile: { [weak self] in self?.clearPile() },
                                                   clearSleeves: { [weak self] in self?.clearSleeves() })
         statusItem = StatusItemController(model: model, settings: settings, changed: { [weak self] in
@@ -168,11 +185,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let l = options.lyrics { s.lyrics = l }
         if options.hideIcons { s.hideDesktopIcons = true }
+        if let style = options.lyricStyle { s.wallLyricStyle = style }
+        if let paused = options.pausedLyrics { s.pausedLyrics = paused }
         return s
     }
 
     private var sceneOptions: SceneOptions {
-        SceneOptions(songCard: settings.showSongCard, lyrics: settings.lyrics)
+        SceneOptions(songCard: settings.showSongCard, lyrics: settings.lyrics,
+                     wallLyric: settings.wallLyricStyle, paused: settings.pausedLyrics)
     }
 
     /// The chosen scene, or the Listening Room if that one isn't there.
@@ -192,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         windows.options = sceneOptions
         lyrics.enabled = settings.lyrics != .off
+        lyrics.offset = settings.lyricsOffset
         if settings.sceneFolder != loadedFolder {
             windows.assets = nil   // let go of the old scene before loading the new one
             windows.rebuild(model: model)
@@ -204,6 +225,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shownDisplays = settings.hiddenDisplays
         shownHideIcons = settings.hideDesktopIcons
         log.notice("settings: scene \(self.loadedFolder ?? "none", privacy: .public), lyrics \(self.settings.lyrics.rawValue, privacy: .public), card \(self.settings.showSongCard, privacy: .public), hidden displays \(self.shownDisplays.count, privacy: .public)")
+    }
+
+    /// The lyric's look or its paused behaviour changed: just redraw it (this runs many times a
+    /// second while a slider moves, so none of `settingsChanged`'s other work).
+    private func lyricLookChanged() {
+        windows.options = sceneOptions
     }
 
     private func makeMonitor() -> NowPlayingMonitor {

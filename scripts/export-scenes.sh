@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Exports every scene the app uses into App/Scenes, from art/scene/build_scene.py.
-# About 40 minutes on an M-series GPU. Usage: scripts/export-scenes.sh [scene ...]
+# About 1.5 hours on an M-series GPU, most of it the 228 tonearm frames per scene.
+# Usage: scripts/export-scenes.sh [scene ...]   (only the arm: add --arm-only to the Blender run)
 #
 #   listening-room   the room, evening (the default)
 #   late-night       the same room lit only by the lamp and candles

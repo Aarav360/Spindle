@@ -27,7 +27,8 @@ current song's album art, and the stack on the right shows the last four songs p
   label at the camera's angle, and multiplied with the room's lighting, so the lamp glow,
   window light and plant shadows fall across it.
 - **A real-feeling turntable.** The label spins at 33⅓ rpm. The tonearm swings onto the
-  record when music starts, moves inward through the song, and returns to its rest on pause.
+  record when music starts, creeps inward through the song, and returns to its rest on pause.
+  It's rendered every 0.2°, so it moves a pixel or two at a time and eases in as it arrives.
 - **Recently played.** Previous songs go onto a stack of sleeves, newest at the front.
   Settings › Now Playing › Recently played clears it.
 - **Now playing, on a card.** The song and artist are printed on a little card in a walnut
@@ -38,7 +39,10 @@ current song's album art, and the stack on the right shows the last four songs p
 - **Synced lyrics.** The line being sung, either painted on the wall above the turntable or
   as subtitles. Lyrics come from [LRCLIB](https://lrclib.net), a free, open lyrics database
   with no account. Only the song's title, artist, album and length are sent, once per song,
-  and only while lyrics are turned on.
+  and only while lyrics are turned on. Settings › Lyrics sets their timing, what they do
+  while paused (keep showing, dim, fade out, hide, or show "Paused"), and the wall line's
+  font, weight, size, colour, opacity, shadow or glow and alignment, with a live preview on
+  the scene's wall.
 - **Three scenes, or your own wallpaper.** The Listening Room (evening), Late Night (the same
   room lit only by the lamp and candles) and Close-Up (in on the turntable and the card). Or
   just the turntable, standing at the bottom of your own wallpaper.
@@ -57,7 +61,7 @@ current song's album art, and the stack on the right shows the last four songs p
   Quit (plus a link to open your music app, or the permission setting, when needed).
   Settings has a search field and a sidebar of sections under a banner of your current
   scene and song: Scene (picked from thumbnails), Music App (Kaset, Apple Music, Spotify or
-  Automatic), Now Playing (song card, lyrics), Desktop (hiding icons), Displays, Menu Bar
+  Automatic), Now Playing (song card, card pile, recent sleeves), Lyrics, Desktop (hiding icons), Displays, Menu Bar
   (which options also show in the menu as one-click shortcuts) and General (Open at Login).
   Choices are remembered.
 
@@ -92,10 +96,12 @@ open build/Turntable.app --args --demo playing        # fake song: try it withou
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # render the scene with live data to a PNG
 build/Turntable.app/Contents/MacOS/Turntable --demo playing --demo-song "Let It Be/The Beatles/243" \
     --scene late-night --lyrics wall --snapshot scene.png         # try a scene and lyrics without changing settings
+build/Turntable.app/Contents/MacOS/Turntable --demo paused --lyrics wall --lyric "Hold on" \
+    --lyric-style '{"shadow":"glow","size":1.3}' --paused-lyrics '{"mode":"dim","delay":0}' --snapshot lyric.png
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 8   # watch song changes, one every 8 s
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-taps 4,4.5,8,11   # watch pause and play
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 4 --demo-pile 10   # watch cards tossed onto a pile
-swift test                                             # 59 tests
+swift test                                             # 81 tests
 ```
 
 ## How it works
@@ -119,9 +125,9 @@ LRCLIB ──one lookup per song, only with lyrics on──▶ synced lines, tim
     the card the same way
   - `card pile`: past cards lying flat on the console, placed in 3D with the scene's camera
     and lit from `pile-light.png`, a render of card stock lying there
-  - `wall lyric`: the current line, drawn in the wall's plane in a cream dimmed to the wall's light
+  - `wall lyric`: the current line, drawn in the wall's plane in the chosen style, its colour dimmed to the wall's light
   - `label`: album art in the record's plane, multiplied the same way, spinning
-  - `arm`: one of 47 pre-rendered tonearm frames, each with its own shadow
+  - `arm`: the nearest of 228 tonearm frames, one every 0.2° (each with its own shadow)
 
 The record itself is part of the background picture: grooves look the same at every angle,
 so only the label needs to turn. Lyrics use a timer that fires only when the line changes,

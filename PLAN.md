@@ -170,7 +170,7 @@ sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --ou
 | File | What it is | How the app uses it |
 |---|---|---|
 | `plate.heic` | The whole room with blank sleeves, a blank label and no tonearm | Bottom layer, scaled to fill the screen |
-| `arm/NNN.png` | 47 renders of the tonearm alone, one per degree from its rest to the run-out, each with its own shadow on the turntable | One frame shown at a time: a quick swing on or off, then a frame every ten seconds or so as the song plays |
+| `arm/NNN.png` | 228 renders of the tonearm alone, one every 0.2° from its rest to the run-out, each with its own shadow on the turntable | The nearest frame to the arm's angle, so it moves a pixel or two at a time (see *The smooth tonearm*) |
 | `masks/*.png` | Which part of each sleeve front the camera sees (the pampas and vines can cross them) | Cuts the album art to the visible part |
 | `covers/*.png` | Generated placeholder covers | Shown on sleeves until real songs have played |
 | `scene.json` | Where everything is in the picture: the label's four corners in the record's plane, each sleeve's four corners, the record's outline, the arm frames' rectangle and angles | Places every layer |
@@ -188,11 +188,15 @@ sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --ou
 ### Building and running
 
 ```bash
-swift test                    # 59 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, the card pile, lyrics
+swift test                    # 81 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, the card pile, the arm, lyrics and their style
 scripts/build-app.sh --run    # builds build/Turntable.app and (re)launches it
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # renders the scene with live data to a PNG
 open build/Turntable.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
+build/Turntable.app/Contents/MacOS/Turntable --demo paused --lyrics wall --lyric "Hold on" \
+    --lyric-style '{"font":"rounded","shadow":"glow"}' --paused-lyrics '{"mode":"showPaused","delay":0}' --snapshot lyric.png
 ```
+
+`--lyric-style` and `--paused-lyrics` take JSON with any of the settings' keys (see `WallLyricStyle` and `PausedLyrics`); what's left out is the default, and like `--scene` and `--lyrics` they don't touch the saved settings.
 
 Code: `Sources/TurntableCore` (no UI: Kaset bridge, JSON parsing, polling, scene maths, lyrics parsing) and `Sources/Turntable` (app, menu, settings, windows, text drawing, lyrics timing).
 
@@ -223,7 +227,7 @@ Recorded a real change in Kaset frame by frame (`--front`, `screencapture -l` ab
 Now:
 - **Short pauses are held back** (`PauseHold` in `NowPlayingMonitor`): within 5 s of a song change a pause must last 3.5 s before it shows, otherwise 0.9 s (one more poll). Blips never show, and polling stays at once a second through them. A song that's paused when first seen shows paused at once. The lyrics' position estimate still follows the player's real state. The cost: a real pause shows about a second late.
 - **One transition:** a new song waits off screen until its cover has loaded (at most 1.5 s; the cover fades in on its own if it's later), then everything changes together: the front sleeve, the label (while the record keeps turning) and the card cross-fade over 0.7 s, and the stack of recent sleeves follows 0.15 s later, a step at a time, as the last song goes onto the pile. The arm swings back at the same moment. Nothing fades while the scene is covered.
-- **Seeks:** when the stylus has to move more than a few frames between songs or after a seek, it swings there instead of jumping.
+- **Seeks:** when the stylus has to move more than a few frames between songs or after a seek, it swings there instead of jumping. (Now one smooth motion; see *The smooth tonearm*.)
 
 **Pause and play at once** (later the same day): a pause from the keyboard's play/pause key took up to 2 s to show (a poll a second, then the pause hold). Watching the media key itself isn't possible without Accessibility or Input Monitoring permission (a test monitor saw no F8 presses), so instead:
 - While the scene can be seen (any display not frozen), the player is asked **four times a second** (`PollPolicy.watched`). Measured: Kaset uses about 0.35% more CPU than at once a second, and each reply takes 2 to 6 ms. Covered or asleep, polling falls back to 1 s / 5 s.
@@ -242,6 +246,21 @@ Now:
 - `--demo-pile N` starts the demo with N cards on the pile.
 - Settings › Now Playing has a Card pile row: how many cards are on it, and Clear… (asks first). Cards taken away fade out together as one picture, so the ones underneath never show through.
 - Next to it, Recently played › Stack of sleeves has its own Clear… (asks first): the covers fade back to the scene's stand-in covers, and the next songs stack up again. Greyed out on your own wallpaper, which has no sleeves.
+
+**The smooth tonearm** (later the same day; from `todo/smooth-arm.md`): the arm used to step a whole frame (a degree) at a time, swinging at 30 frames a second and then, while a song played, jumping a frame every ten seconds or so.
+- **First try, dropped:** blending two neighbouring 1° frames for the in-between angles. On screen that read as a blurry double arm that still stepped, so it went.
+- **Now:** the frames are rendered every **0.2°** instead of every degree (228 per scene; `build_scene.py --arm-only` re-renders just the arm, a frame every 3 to 4 s, about 15 minutes a scene). The app shows the single nearest frame, so the arm is always sharp, and each change moves its head about 1.6 px in the room scenes and 3 px in the Close-Up, against 8 px and 14 px before. The arm frames take about 75 MB on disk, up from 18 MB.
+- **One motion** (`ArmChase.step`, a pure function with tests, in degrees): head for where the arm should be at up to 45° a second, picking up speed gently and easing off over the last few degrees, never past it. Play, pause, a turnaround mid-swing, a song change and a seek all use it, timed to the display's refresh (a display link, 60 Hz, 30 in Low Power Mode) for the second or so it takes.
+- Once on target it checks every half second (every second in Low Power Mode) whether the next frame is due: in a four-minute song that's a new frame every two seconds or so. A jump of more than 1.5° (a seek) is swung instead. Frozen, nothing runs; on showing again the arm is simply where it should be.
+
+**Lyric style** (later the same day; from `todo/wall-lyrics-style.md`): a new Settings › Lyrics page.
+- **Show lyrics:** the Off / Subtitles / On the Wall choice moved here from Now Playing, plus **Timing**, which shows lines up to 1.5 s earlier or later (in tenths) for songs whose timing is off.
+- **While paused** (wall and subtitles): Keep showing (as before), Dim (to 10–80%), Fade out, Hide, or Show "❚❚ Paused" in the same style; after at once, 2, 5, 15 or 30 s. The wait happens inside Core Animation (an animation that starts later), so no timer runs while paused, and the blips the pause hold already filters never set it off. Playing again brings the line back over 0.3 s. Checked live: a 0.5 s pause changed nothing; a real one faded from 2 s after it began, and the line was back 0.3 s after play.
+- **On the wall:** Classic (the system serif, as before), Modern, Rounded, Typewriter or any installed family; weight; italic (slanted if the font has no italic); size 60–160%; Match the room or a custom colour (dimmed by the wall's light either way); opacity; none, soft shadow or glow with a strength; leading, centre or trailing (right-to-left lyrics flip); Reset to Default. Saved as JSON (`WallLyricStyle`, `PausedLyrics` in TurntableCore, every field optional and clamped).
+- **Style presets:** Classic (the default), Gallery, Neon, Liner Notes and Poster, each shown as a tile drawn on the current wall; clicking one sets the whole style, and the tile matching the current style is marked (`WallLyricPreset.matching`).
+- **Font menu:** each font is listed in its own face (loaded when the menu first opens; symbol fonts, and fonts that can't write their own name, fall back to the menu font).
+- **Preview:** a strip of the current scene's wall at the top of the page with the line warped on in perspective, as on the desktop (the Listening Room's wall on your own wallpaper). It is loaded when the page opens and let go after. Sliders redraw it at once; the desktop follows at most ten times a second and once more on release.
+- **Drawing:** the text is now drawn fully opaque and the opacity goes on the layer, so a shadow fades with it. Out of the box it matches the old snapshots in all three scenes to within 3/255. A line is never more than two lines: wider fonts may shrink a little further (to 10.5% of the strip's height), and anything longer ends in "…" (before, a very long line could spill). The line is drawn only when it or the style changes.
 
 Signing: there is no Apple Development certificate on this Mac, so the app is signed ad hoc. macOS may ask again for permission to control Kaset after a rebuild. Adding your Apple ID in Xcode › Settings › Accounts creates a free certificate, and the build script uses it automatically.
 

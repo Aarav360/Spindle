@@ -13,6 +13,10 @@ final class LyricsController {
     var enabled = false {
         didSet { if enabled != oldValue { refresh() } }
     }
+    /// Seconds to show lines later (positive) or earlier (negative) than the player says.
+    var offset = 0.0 {
+        didSet { if offset != oldValue { tick() } }
+    }
 
     private let position: @MainActor () -> Double?
     private var song: NowPlaying?
@@ -62,9 +66,10 @@ final class LyricsController {
     private func tick() {
         stopTimer()
         guard enabled, let lyrics, !lyrics.isEmpty, let np = song, let t = position() else { return show(nil) }
-        show(lyrics.text(at: t + 0.15))   // a touch early, as the eye expects
+        let ahead = LyricsTiming.lead - offset   // a touch early, as the eye expects; then the user's own nudge
+        show(lyrics.text(at: t + ahead))
         guard np.state == .playing else { return }
-        let wait = lyrics.nextChange(after: t + 0.15).map { max(0.05, $0 - t - 0.15) } ?? 2
+        let wait = lyrics.nextChange(after: t + ahead).map { max(0.05, $0 - t - ahead) } ?? 2
         let timer = Timer(timeInterval: min(wait, 2), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
