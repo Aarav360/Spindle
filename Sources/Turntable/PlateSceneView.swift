@@ -61,6 +61,10 @@ final class PlateSceneView: NSView, DesktopScene {
     private let cardContainer = CALayer()
     private let cardText = CALayer()
     private var cardKey: String?
+    /// What each cover layer shows (a song ID, or "" for the stand-in), so a cover only
+    /// fades when it really changes, not on every redraw.
+    private var labelKey: String?
+    private var sleeveKeys: [String?] = []
     private let wallLyric = CALayer()
     private let subtitle = CALayer()
     private var lyric: String?
@@ -117,20 +121,37 @@ final class PlateSceneView: NSView, DesktopScene {
         CATransaction.setDisableActions(true)
         let np = model.nowPlaying
         let nowArt = np == nil ? nil : model.artwork?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        labelDisc.contents = nowArt
-        labelDisc.backgroundColor = nowArt == nil ? Self.defaultLabel : nil
+        let nowKey = nowArt == nil ? "" : np?.track.id ?? ""
+        // A song change cross-fades every cover that changed, together, while the record
+        // keeps turning; the front of the stack follows a beat later, like a sleeve put away.
+        let fade = animated && !isFrozen
+        if labelKey != nowKey {
+            if fade, labelKey != nil { Self.crossfade(labelDisc, duration: 0.7) }
+            labelKey = nowKey
+            labelDisc.contents = nowArt
+            labelDisc.backgroundColor = nowArt == nil ? Self.defaultLabel : nil
+        }
+        if sleeveKeys.count != sleeveArt.count { sleeveKeys = Array(repeating: nil, count: sleeveArt.count) }
         for (i, layer) in sleeveArt.enumerated() {
             let name = assets.layout.sleeves[i].name
             var art: CGImage?
+            var key = ""
+            var delay = 0.0
             if name == "now-playing" {
                 art = nowArt
+                key = nowKey
             } else if let k = Int(name.dropFirst("recent-".count)) {
                 // recent-3 is the front of the stack: the song before this one.
                 let back = 3 - k
                 if back >= 0, back < model.recent.count {
                     art = model.recent[back].artwork.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                    key = model.recent[back].id
                 }
+                delay = 0.15 + 0.08 * Double(max(back, 0))
             }
+            guard sleeveKeys[i] != key else { continue }
+            if fade, sleeveKeys[i] != nil { Self.crossfade(layer, duration: 0.7, delay: delay) }
+            sleeveKeys[i] = key
             layer.contents = art ?? assets.placeholders[name]
         }
         if assets.layout.card != nil {
@@ -138,6 +159,7 @@ final class PlateSceneView: NSView, DesktopScene {
             let artist = np.flatMap { $0.isAd ? nil : $0.track.artist } ?? ""
             let key = title + "\u{1}" + artist
             if key != cardKey {
+                if fade, cardKey != nil { Self.crossfade(cardText, duration: 0.5, delay: 0.1) }
                 cardKey = key
                 cardText.contents = TextArt.card(title: title, artist: artist, size: Self.cardSize)
             }
@@ -148,6 +170,20 @@ final class PlateSceneView: NSView, DesktopScene {
         arm.progress = model.trackProgress
         arm.setPlaying(playing, animated: animated)
         spin.setPlaying(playing, animated: animated)
+    }
+
+    /// Fades a layer from what it shows now to whatever it is given next, after `delay`
+    /// (holding the old picture until then).
+    private static func crossfade(_ layer: CALayer, duration: CFTimeInterval, delay: CFTimeInterval = 0) {
+        let t = CATransition()
+        t.type = .fade
+        t.duration = duration
+        t.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        if delay > 0 {
+            t.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+            t.fillMode = .backwards
+        }
+        layer.add(t, forKey: "crossfade")
     }
 
     func setFrozen(_ frozen: Bool) {
@@ -469,8 +505,13 @@ final class ArmAnimator {
     }
 
     private func track() {
-        guard let p = progress?() else { return }
+        guard swing.isEmpty, let p = progress?() else { return }
         let target = plan.frameIndex(progress: p)
-        if target != index { show(target) }
+        // A seek moves the stylus further than a few frames: swing there rather than jump.
+        if abs(target - index) > 2 {
+            startSwing(to: target)
+        } else if target != index {
+            show(target)
+        }
     }
 }

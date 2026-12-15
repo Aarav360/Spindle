@@ -23,6 +23,9 @@ enum TurntableApp {
 ///   --lyrics STYLE          off, subtitles or wall, just this run
 ///   --lyric TEXT            show this as the lyric line (for snapshots)
 ///   --demo-song T/A/SECS    the demo's title, artist and length, e.g. to try lyrics
+///   --demo-cycle SECS       with --demo playing: a new song every SECS seconds, each one
+///                           "paused" for its first 1.5 s while it loads, as Kaset reports it
+///   --demo-taps 4,4.5,9,12  with --demo playing: press play/pause at these seconds after launch
 ///   --settings [SECTION]    open the Settings window at launch (scene, nowPlaying, desktop, …)
 ///   --hide-icons            cover the desktop icons and widgets, just this run
 struct LaunchOptions {
@@ -33,6 +36,8 @@ struct LaunchOptions {
     var lyrics: LyricsStyle?
     var lyric: String?
     var demoSong: [String] = []
+    var demoCycle: Double?
+    var demoTaps: [Double] = []
     var openSettings = false
     var settingsPage: String?
 
@@ -52,6 +57,8 @@ struct LaunchOptions {
         lyrics = value(after: "--lyrics").flatMap(LyricsStyle.init(rawValue:))
         lyric = value(after: "--lyric")
         demoSong = value(after: "--demo-song")?.components(separatedBy: "/") ?? []
+        demoCycle = value(after: "--demo-cycle").flatMap(Double.init)
+        demoTaps = value(after: "--demo-taps")?.split(separator: ",").compactMap { Double($0) } ?? []
         openSettings = args.contains("--settings")
         settingsPage = value(after: "--settings").flatMap { $0.hasPrefix("--") ? nil : $0 }
         hideIcons = args.contains("--hide-icons")
@@ -105,7 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         windows = DesktopWindows(floating: options.front, assets: assets, settings: settings)
         windows.options = sceneOptions
+        windows.onFrozenChange = { [weak self] in
+            guard let self else { return }
+            self.monitor.watched = !self.isFrozenEverywhere   // ask the player often while the record can be seen
+        }
         windows.rebuild(model: model)
+        monitor.watched = !isFrozenEverywhere
         shownDisplays = settings.hiddenDisplays
         shownHideIcons = settings.hideDesktopIcons
         lyrics.enabled = settings.lyrics != .off
@@ -198,6 +210,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             {"isPlaying":\(state == .playing),"isPaused":\(state == .paused),"isAd":false,"position":60,"duration":\(length),
              "currentTrack":{"name":"\(title)","artist":"\(artist)","album":"","videoId":"demo","artworkURL":"\(art)"}}
             """
+            if !options.demoTaps.isEmpty {
+                let taps = options.demoTaps
+                return NowPlayingMonitor(fetch: { _ in Self.tappedDemo(json: json, taps: taps) }, candidates: { [.kaset] })
+            }
+            if let cycle = options.demoCycle, let base = assets?.base {
+                return NowPlayingMonitor(fetch: { _ in Self.cyclingDemo(cycle: cycle, covers: base.appending(path: "covers")) },
+                                         candidates: { [.kaset] })
+            }
             return NowPlayingMonitor(fetch: { _ in try PlayerInfoParser.parse(json) }, candidates: { [.kaset] })
         }
         let playerQueue = DispatchQueue(label: "local.vinylformac.Turntable.player", qos: .utility)
@@ -213,6 +233,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    private nonisolated static let demoStart = Date()
+
+    /// For `--demo-cycle`: songs taking turns, each near its end when the next comes, and
+    /// each reported paused for its first 1.5 s, as Kaset does while a song loads.
+    private nonisolated static func cyclingDemo(cycle: Double, covers: URL) -> NowPlaying? {
+        let songs = [("Night Drive", "The Placeholders", "now-playing"), ("Paper Moon", "Demo Band", "recent-0"),
+                     ("Low Tide", "Sample Sisters", "recent-1"), ("Static Bloom", "The Fakes", "recent-2")]
+        let elapsed = Date().timeIntervalSince(demoStart)
+        let n = Int(elapsed / cycle)
+        let t = elapsed - Double(n) * cycle
+        let song = songs[n % songs.count]
+        let loading = n > 0 && t < 1.5
+        let duration = cycle + 1   // each song ends as the next comes, so the arm swings back
+        let position = loading ? 0 : t
+        return NowPlaying(track: Track(title: song.0, artist: song.1, album: "",
+                                       artworkURL: covers.appending(path: "\(song.2).png"), id: "demo-\(n)"),
+                          state: loading ? .paused : .playing, position: position, duration: duration)
+    }
+
+    /// For `--demo-taps`: the demo song, paused and played at the given seconds.
+    private nonisolated static func tappedDemo(json: String, taps: [Double]) -> NowPlaying? {
+        guard var np = try? PlayerInfoParser.parse(json) else { return nil }
+        let elapsed = Date().timeIntervalSince(demoStart)
+        let flips = taps.filter { $0 <= elapsed }.count
+        np.state = flips % 2 == 0 ? .playing : .paused
+        var played = 0.0, from = 0.0   // seconds spent playing, for the position
+        for (i, tap) in (taps.filter { $0 <= elapsed } + [elapsed]).enumerated() {
+            if i % 2 == 0 { played += tap - from }
+            from = tap
+        }
+        np.position = (np.position ?? 0) + played
+        return np
+    }
+
     /// The chosen apps that are open right now.
     private func runningApps() -> [MusicApp] {
         settings.musicSource.apps.filter {
@@ -225,7 +279,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return MusicApp(bundleID: app?.bundleIdentifier) != nil
     }
 
+    /// The song waiting for its cover before it goes on screen.
+    private var pendingSong: String?
+    static let coverWait: TimeInterval = 1.5
+
+    /// A new song stays off screen until its cover has loaded (at most `coverWait`), so the
+    /// covers, label and card change together in one cross-fade instead of blanking first.
     private func nowPlayingChanged() {
+        let np = monitor.nowPlaying
+        if let np, np.track.id != model.nowPlaying?.track.id, model.nowPlaying != nil,
+           let url = np.track.artworkURL, !isFrozenEverywhere {
+            if pendingSong == np.track.id { return }   // already waiting for this one
+            pendingSong = np.track.id
+            let id = np.track.id
+            var shown = false
+            let showSong = { [weak self] (image: NSImage?) in
+                guard let self, !shown, self.pendingSong == id else { return }
+                shown = true
+                self.pendingSong = nil
+                self.showNowPlaying(cover: image)
+            }
+            Task {
+                let image = await artwork.load(url, maxPixels: 600)
+                if shown {
+                    // Came after the wait: fade it in on its own, if this song is still on.
+                    guard self.model.nowPlaying?.track.artworkURL == url else { return }
+                    self.model.artwork = image
+                    self.windows?.apply(self.model, animated: true)
+                } else {
+                    showSong(image)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverWait) { showSong(nil) }
+            return
+        }
+        if let np, np.track.id == pendingSong { return }   // e.g. play/pause while waiting: shown with it
+        pendingSong = nil
+        showNowPlaying(cover: nil)
+    }
+
+    /// Nothing is drawn while every display is covered, so there's no fade to wait for.
+    private var isFrozenEverywhere: Bool { windows?.isFrozenEverywhere ?? true }
+
+    private func showNowPlaying(cover: NSImage?) {
         let np = monitor.nowPlaying
         let previousURL = model.nowPlaying?.track.artworkURL
         // A new song: the last one goes on the stack of recently played sleeves.
@@ -242,11 +338,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let url = np?.track.artworkURL
-        if url != previousURL { model.artwork = nil }
+        if url != previousURL { model.artwork = cover }
         windows?.apply(model, animated: true)
         lyrics?.update(np)
 
-        guard url != previousURL, let url else { return }
+        guard url != previousURL, cover == nil, let url else { return }
         Task {
             let image = await artwork.load(url, maxPixels: 600)
             // Ignore a slow download for a song that has already changed.

@@ -88,7 +88,9 @@ open build/Turntable.app --args --demo playing        # fake song: try it withou
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # render the scene with live data to a PNG
 build/Turntable.app/Contents/MacOS/Turntable --demo playing --demo-song "Let It Be/The Beatles/243" \
     --scene late-night --lyrics wall --snapshot scene.png         # try a scene and lyrics without changing settings
-swift test                                             # 48 tests
+build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 8   # watch song changes, one every 8 s
+build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-taps 4,4.5,8,11   # watch pause and play
+swift test                                             # 54 tests
 ```
 
 ## How it works

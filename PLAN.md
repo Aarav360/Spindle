@@ -188,7 +188,7 @@ sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --ou
 ### Building and running
 
 ```bash
-swift test                    # 48 tests: parsing, polling, choosing between apps, error handling, layout, scene maths, lyrics
+swift test                    # 54 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, lyrics
 scripts/build-app.sh --run    # builds build/Turntable.app and (re)launches it
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # renders the scene with live data to a PNG
 open build/Turntable.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
@@ -215,6 +215,23 @@ Lyrics come from LRCLIB: first an exact match on title, artist, album and length
 **Settings › Music App** picks where the song comes from: Kaset (still the default), Apple Music, Spotify, or Automatic. Apple Music and Spotify are read the way iTunes was scripted: `player state`, `player position` and `current track`'s name, artist, album and duration, each a raw "get" Apple event built from object specifiers (`AppleEvents.swift`), so there's still no AppleScript compiler or `osascript` process. Spotify gives the length in milliseconds and the cover as `artwork url`; its ads have IDs starting `spotify:ad:`. Apple Music gives the cover as data (`raw data of artwork 1 of current track`), so each cover is written once to a small file in Caches (the last six are kept) and drawn from there. Automatic reads every open one of the three, asking the one it read last first, and takes the first that's playing, else the first with a song loaded. An app that refuses or errors doesn't hide one that answers. Each app gets its own Automation prompt the first time. Not supported: players in a web browser, and apps without scripting. Spotify isn't installed on this Mac, so its codes come from its published scripting dictionary and it hasn't been tried live; Apple Music's were read from the Music app's dictionary here. A "Music app" menu shortcut was added too.
 
 **App icon.** `art/icon/make_icon.swift` draws it with Core Graphics (a record with an amber label and a tonearm on a walnut tile, on the macOS icon grid); `App/AppIcon.icns` is made from it with `iconutil`, and the build script copies it in. The Settings banner uses the same icon in the built app.
+
+### M7: song changes (15 Dec 2026)
+
+Recorded a real change in Kaset frame by frame (`--front`, `screencapture -l` about six times a second). Two problems showed. First, the change was two hard cuts: the covers, label and card all switched in one frame to stand-ins, then the real cover popped in when it had downloaded. Second, and the cause of the inconsistency: Kaset reports **paused** for a moment while the next song loads (and while seeking), so the record wound down, the arm went to rest, polling dropped to every 5 s, and the next song was only seen as playing up to 6 s later (seen in the log: paused at 00:40:07, playing at 00:40:13).
+
+Now:
+- **Short pauses are held back** (`PauseHold` in `NowPlayingMonitor`): within 5 s of a song change a pause must last 3.5 s before it shows, otherwise 0.9 s (one more poll). Blips never show, and polling stays at once a second through them. A song that's paused when first seen shows paused at once. The lyrics' position estimate still follows the player's real state. The cost: a real pause shows about a second late.
+- **One transition:** a new song waits off screen until its cover has loaded (at most 1.5 s; the cover fades in on its own if it's later), then everything changes together: the front sleeve, the label (while the record keeps turning) and the card cross-fade over 0.7 s, and the stack of recent sleeves follows 0.15 s later, a step at a time, as the last song goes onto the pile. The arm swings back at the same moment. Nothing fades while the scene is covered.
+- **Seeks:** when the stylus has to move more than a few frames between songs or after a seek, it swings there instead of jumping.
+
+**Pause and play at once** (later the same day): a pause from the keyboard's play/pause key took up to 2 s to show (a poll a second, then the pause hold). Watching the media key itself isn't possible without Accessibility or Input Monitoring permission (a test monitor saw no F8 presses), so instead:
+- While the scene can be seen (any display not frozen), the player is asked **four times a second** (`PollPolicy.watched`). Measured: Kaset uses about 0.35% more CPU than at once a second, and each reply takes 2 to 6 ms. Covered or asleep, polling falls back to 1 s / 5 s.
+- Only blip-like pauses are held back now: right after a song change (3.5 s), or when the position jumped more than 2.5 s from where it should be (a seek, 0.9 s). Any other pause shows at once. In a recording each press showed within 0.03 to 0.26 s.
+- Pressing play mid-way through a pause turns everything round from where it is: the arm swings back from its current frame, and the record speeds up again from its current speed (the speed change is now an even acceleration that can start at any speed, timed on the layer's clock so freezing doesn't skew it).
+- `--demo-taps 4,4.5,8,11` presses play/pause at those seconds, to check this.
+
+`--demo-cycle SECS` fakes a song change every few seconds, each new song reporting paused for its first 1.5 s as Kaset does, to check this without touching your music. Two recorded changes in a row looked the same.
 
 Signing: there is no Apple Development certificate on this Mac, so the app is signed ad hoc. macOS may ask again for permission to control Kaset after a rebuild. Adding your Apple ID in Xcode › Settings › Accounts creates a free certificate, and the build script uses it automatically.
 

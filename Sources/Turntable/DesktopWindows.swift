@@ -168,11 +168,17 @@ final class DesktopWindows {
                      recordHidden: !probe.occlusionState.contains(.visible))
     }
 
+    /// True when no display is drawing (all covered, asleep or locked), or there are none.
+    var isFrozenEverywhere: Bool { entries.allSatisfy { $0.scene.isFrozen } }
+    /// Called when a display starts or stops drawing.
+    var onFrozenChange: (() -> Void)?
+
     private func updateFrozen() {
         for (i, e) in entries.enumerated() {
             let frozen = e.covered || e.recordHidden || displaysAsleep || screenLocked
             guard frozen != e.scene.isFrozen else { continue }
             e.scene.setFrozen(frozen)
+            onFrozenChange?()
             log.notice("display \(i, privacy: .public): \(frozen ? "frozen" : "running", privacy: .public) (covered \(e.covered, privacy: .public), record hidden \(e.recordHidden, privacy: .public), asleep \(self.displaysAsleep, privacy: .public), locked \(self.screenLocked, privacy: .public))")
         }
     }

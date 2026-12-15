@@ -14,34 +14,52 @@ final class RecordSpin {
         self.layer = layer
     }
 
+    /// The ramp in progress: speeds as a fraction of full speed, and when it began.
+    private var ramp: (from: Double, to: Double, start: CFTimeInterval, duration: CFTimeInterval)?
+
+    /// How fast the record turns right now, as a fraction of full speed.
+    private func currentSpeed() -> Double {
+        guard let r = ramp else { return isSpinning ? 1 : 0 }
+        let f = min(1, max(0, (layerTime() - r.start) / r.duration))
+        return r.from + (r.to - r.from) * f
+    }
+
     func setPlaying(_ playing: Bool, animated: Bool) {
         guard playing != isSpinning else { return }
+        let speed = currentSpeed()   // before isSpinning changes: a reversal starts from here
         isSpinning = playing
         generation += 1
         let generation = self.generation
         let angle = currentAngle()
         let omega = 2 * Double.pi / TurntableGeometry.secondsPerRevolution
         layer.removeAnimation(forKey: "spin")
+        ramp = nil
 
-        guard animated else {
+        let target: Double = playing ? 1 : 0
+        guard animated, abs(target - speed) > 0.01 else {
             setModelAngle(angle)
             if playing { startLoop(from: angle) }
             return
         }
-        // Speed up (or slow down) over `ramp` seconds, covering half the angle a
-        // full-speed record would, then (when playing) hand over to the endless loop.
-        let ramp = playing ? 0.9 : 1.4
-        let end = angle - CGFloat(omega * ramp / 2)    // negative: records turn clockwise
+        // Change speed evenly, from wherever it is now: a full start takes 0.9 s and a full
+        // stop 1.4 s, and pressing play halfway through a stop turns it round smoothly.
+        let duration = (playing ? 0.9 : 1.4) * abs(target - speed)
+        let average = (speed + target) / 2
+        let end = angle - CGFloat(omega * duration * average)   // negative: records turn clockwise
         let a = CABasicAnimation(keyPath: "transform.rotation.z")
         a.fromValue = angle
         a.toValue = end
-        a.duration = ramp
-        a.timingFunction = CAMediaTimingFunction(name: playing ? .easeIn : .easeOut)
+        a.duration = duration
+        // Constant acceleration: the curve's slope is the speed relative to the average.
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 1.0 / 3, Float(speed / average / 3),
+                                                 2.0 / 3, Float(1 - target / average / 3))
+        ramp = (speed, target, layerTime(), duration)
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, playing, self.generation == generation else { return }
-                self.startLoop(from: end)
+                guard let self, self.generation == generation else { return }
+                self.ramp = nil
+                if playing { self.startLoop(from: end) }
             }
         }
         setModelAngle(end)
@@ -65,8 +83,12 @@ final class RecordSpin {
         CATransaction.commit()
     }
 
+    /// The layer's own clock, which stands still while the scene is frozen.
+    private func layerTime() -> CFTimeInterval { layer.convertTime(CACurrentMediaTime(), from: nil) }
+
     private func restartLoop() {
         generation += 1
+        ramp = nil
         let angle = currentAngle()
         layer.removeAnimation(forKey: "spin")
         startLoop(from: angle)
