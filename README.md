@@ -7,7 +7,9 @@ moves across it as the song plays.
 
 Vinyl only works with Spotify and Apple Music. This works with YouTube Music, through
 [Kaset](https://github.com/sozercan/kaset), a free, native YouTube Music app, and also with
-Apple Music and Spotify. Pick one in Settings › Music App, or Automatic for whichever is playing.
+Apple Music and Spotify, and with a music tab in Chrome (YouTube Music, Spotify and other players
+on the web) through a small browser extension. Pick one in Settings › Music App, or Automatic for
+whichever app is playing.
 
 ![The listening room](art/previews/room-wide-full.png)
 
@@ -57,11 +59,14 @@ current song's album art, and the stack on the right shows the last four songs p
   wallpaper) and well under 1% CPU while the record spins, lyrics included. The spin
   runs in Core Animation, so the app does no work per frame. It stops completely when windows
   cover the record, the display sleeps, the screen is locked, or the music is paused.
+- **Follows a browser tab.** Click the Turntable button in Chrome's toolbar on any music tab
+  and the turntable follows that tab: song, cover, progress and lyrics, as with the apps. The
+  tab's title gets a ◉ so you can tell which one it is. Turntable switches to Browser by itself.
 - **Menu bar only.** No Dock icon. The menu is just the current song, **Settings…** (⌘,) and
   Quit (plus a link to open your music app, or the permission setting, when needed).
   Settings has a search field and a sidebar of sections under a banner of your current
-  scene and song: Scene (picked from thumbnails), Music App (Kaset, Apple Music, Spotify or
-  Automatic), Now Playing (song card, card pile, recent sleeves), Lyrics, Desktop (hiding icons), Displays, Menu Bar
+  scene and song: Scene (picked from thumbnails), Music App (Kaset, Apple Music, Spotify,
+  Automatic or Browser), Now Playing (song card, card pile, recent sleeves), Lyrics, Desktop (hiding icons), Displays, Menu Bar
   (which options also show in the menu as one-click shortcuts) and General (Open at Login).
   Choices are remembered.
 
@@ -69,7 +74,7 @@ current song's album art, and the stack on the right shows the last four songs p
 
 - macOS 14 or later, Apple silicon
 - A music app: [Kaset](https://github.com/sozercan/kaset) with a YouTube Music account
-  (Premium for full playback), Apple Music, or Spotify. Kaset installs with:
+  (Premium for full playback), Apple Music, Spotify, or a music tab in Chrome. Kaset installs with:
   ```bash
   brew install --cask kaset
   ```
@@ -89,6 +94,23 @@ The app is signed ad hoc unless your Mac has an Apple Development certificate (a
 Apple ID in Xcode › Settings › Accounts for a free one). With ad hoc signing, macOS may ask
 for that permission again after each rebuild.
 
+### Following a Chrome tab
+
+Turntable puts its extension in `~/Library/Application Support/Turntable/Chrome Extension`
+when it starts. Load it into Chrome once:
+
+1. Open `chrome://extensions` and turn on **Developer mode** (top right).
+2. Click **Load unpacked**, press **⌘⇧G**, paste the folder's path above and click **Select**.
+3. Pin **Turntable** from Chrome's Extensions (puzzle-piece) menu.
+
+Then click the Turntable button on the tab you want followed. On a site that isn't one of the
+known music services, the first click also asks Chrome for access to that site. When Turntable
+updates its extension, it reloads it in Chrome by itself.
+
+The extension only talks to Turntable on this Mac, over `127.0.0.1`: Turntable refuses any
+other origin, then checks a secret written into the extension's folder. Apart from the
+followed tab's own changes, the only traffic is a small ping every 20 seconds. Safari is next.
+
 Useful options:
 
 ```bash
@@ -101,7 +123,8 @@ build/Turntable.app/Contents/MacOS/Turntable --demo paused --lyrics wall --lyric
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 8   # watch song changes, one every 8 s
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-taps 4,4.5,8,11   # watch pause and play
 build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 4 --demo-pile 10   # watch cards tossed onto a pile
-swift test                                             # 81 tests
+build/Turntable.app/Contents/MacOS/Turntable --source browser --follow-music-tab   # follow the first music tab, just this run
+swift test                                             # 101 tests
 ```
 
 ## How it works
@@ -111,6 +134,7 @@ Kaset ──Apple event "get player info" (JSON)──▶ TurntableCore ──�
          polled every 1 s playing, 5 s paused,                     plate + sleeve art + card + lyric
          never while Kaset is closed                                + label + tonearm + subtitles
 LRCLIB ──one lookup per song, only with lyrics on──▶ synced lines, timed from Kaset's position
+Chrome tab ──extension: media session + <video>/<audio>, sent on change──▶ WebSocket on 127.0.0.1
 ```
 
 - **`Sources/TurntableCore`**: no UI. Talks to Kaset, parses its JSON, decides how often to
@@ -172,7 +196,7 @@ swift tools/measure/measure.swift Turntable Kaset --minutes 5 --interval 5
 
 ## Status
 
-Working: reading Kaset, three scenes and the wallpaper mode with live album art, recent covers,
+Working: reading Kaset, Apple Music, Spotify and a Chrome tab, three scenes and the wallpaper mode with live album art, recent covers,
 tonearm, spin and freezing when hidden, the song card, synced lyrics, display choice and
 Open at Login (from the built app).
 [`PLAN.md`](PLAN.md) has the full plan, decisions and measurements.

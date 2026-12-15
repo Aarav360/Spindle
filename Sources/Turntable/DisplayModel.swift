@@ -13,6 +13,9 @@ final class DisplayModel {
     /// The app chosen in Settings, and the one the song is coming from.
     var source: MusicSource = .kaset
     var app: MusicApp?
+    /// With Browser: the followed tab, and whether it closed (waiting for a new one).
+    var followedTab: FollowedTab?
+    var tabClosed = false
     /// Songs played before this one, newest first, for the stack of sleeves. Only songs
     /// with artwork are kept.
     var recent: [RecentCover] = []
@@ -31,10 +34,17 @@ final class DisplayModel {
     }
 
     /// The app to name in messages.
-    var appName: String { app?.name ?? source.app?.name ?? "your music app" }
+    var appName: String {
+        if source == .browser { return followedTab?.label ?? "the browser" }
+        return app?.name ?? source.app?.name ?? "your music app"
+    }
 
     /// One line for the menu bar menu.
     var summary: String {
+        if source == .browser, status == .notRunning {
+            if tabClosed { return "Tab closed" }
+            return followedTab == nil ? "No tab chosen" : "\(followedTab!.browser.name) isn't connected"
+        }
         switch status {
         case .notRunning: return source.app.map { "\($0.name) isn't open" } ?? "No music app is open"
         case .notPermitted: return "Turntable isn't allowed to read \(appName)"

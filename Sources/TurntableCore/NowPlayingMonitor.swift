@@ -29,6 +29,20 @@ public enum PollPolicy {
     }
 }
 
+/// Where the song comes from: one of the music apps, or the browser tab Turntable follows.
+public enum PlayerSource: Equatable, Hashable, Sendable {
+    case app(MusicApp)
+    case browserTab
+
+    public var app: MusicApp? {
+        if case .app(let a) = self { return a }
+        return nil
+    }
+
+    /// A browser tab reports its changes itself, so it is never polled on a timer.
+    public var pushes: Bool { self == .browserTab }
+}
+
 /// How long a pause has to last before the turntable shows it. Players report "paused"
 /// for a moment while the next song loads or while seeking; showing those would wind the
 /// record down and lift the arm for nothing, and then start again late.
@@ -49,8 +63,10 @@ public enum PauseHold {
 public final class NowPlayingMonitor {
     public private(set) var nowPlaying: NowPlaying?
     public private(set) var status: SourceStatus = .notRunning
-    /// The app `nowPlaying` and `status` came from (the last one tried, if none answered).
-    public private(set) var app: MusicApp?
+    /// Where `nowPlaying` and `status` came from (the last one tried, if none answered).
+    public private(set) var source: PlayerSource?
+    /// The app `nowPlaying` came from; nil for a browser tab.
+    public var app: MusicApp? { source?.app }
     /// What the player really reported last; `nowPlaying` can still say playing while a
     /// short pause is held back (see `PauseHold`).
     public private(set) var reportedState: PlaybackState?
@@ -70,25 +86,37 @@ public final class NowPlayingMonitor {
     public private(set) var polledAt = Date.distantPast
     public var onChange: (@MainActor () -> Void)?
 
-    private let fetch: @Sendable (MusicApp) async throws -> NowPlaying?
+    private let fetch: @Sendable (PlayerSource) async throws -> NowPlaying?
     private let now: @MainActor () -> Date
-    private let candidates: @MainActor () -> [MusicApp]
+    private let candidates: @MainActor () -> [PlayerSource]
     private var timer: Timer?
     private var inFlight = false
     private var generation = 0
 
     /// - Parameters:
-    ///   - fetch: reads what one app is playing; runs off the main thread.
-    ///   - candidates: the chosen apps that are running now, checked before each poll.
+    ///   - fetch: reads what one source is playing; runs off the main thread.
+    ///   - candidates: the chosen sources that are running now, checked before each poll.
     ///     Empty means none is running. With several, the one playing wins.
     public init(
-        fetch: @escaping @Sendable (MusicApp) async throws -> NowPlaying?,
-        candidates: @escaping @MainActor () -> [MusicApp],
+        sources fetch: @escaping @Sendable (PlayerSource) async throws -> NowPlaying?,
+        candidates: @escaping @MainActor () -> [PlayerSource],
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.fetch = fetch
         self.candidates = candidates
         self.now = now
+    }
+
+    /// Apps only.
+    public convenience init(
+        fetch: @escaping @Sendable (MusicApp) async throws -> NowPlaying?,
+        candidates: @escaping @MainActor () -> [MusicApp],
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
+        self.init(sources: { source in
+            guard let app = source.app else { return nil }
+            return try await fetch(app)
+        }, candidates: { candidates().map(PlayerSource.app) }, now: now)
     }
 
     /// Seconds into the song right now: the last reading, plus the time since it if playing.
@@ -110,7 +138,7 @@ public final class NowPlayingMonitor {
     public func sourceDidQuit() {
         cancelTimer()
         generation += 1
-        apply(nil, .notRunning, from: app)
+        apply(nil, .notRunning, from: source)
     }
 
     public func stop() {
@@ -124,11 +152,12 @@ public final class NowPlayingMonitor {
         cancelTimer()
         var apps = candidates()
         guard !apps.isEmpty else {
-            apply(nil, .notRunning, from: app)
+            pausedSince = nil
+            apply(nil, .notRunning, from: source)
             return nil
         }
-        // Ask the app read last first, so a playing app answers in one go.
-        if let last = app, let i = apps.firstIndex(of: last) { apps.insert(apps.remove(at: i), at: 0) }
+        // Ask the source read last first, so a playing one answers in one go.
+        if let last = source, let i = apps.firstIndex(of: last) { apps.insert(apps.remove(at: i), at: 0) }
         guard !inFlight else {
             // A slow poll is still waiting on the player; try again shortly.
             schedule(after: PollPolicy.playing)
@@ -138,8 +167,8 @@ public final class NowPlayingMonitor {
         let started = generation
         // The first app that's playing; failing that, the first that answered; failing
         // that, the first error.
-        var best: (app: MusicApp, np: NowPlaying?, status: SourceStatus)?
-        var firstFailure: (app: MusicApp, np: NowPlaying?, status: SourceStatus)?
+        var best: (app: PlayerSource, np: NowPlaying?, status: SourceStatus)?
+        var firstFailure: (app: PlayerSource, np: NowPlaying?, status: SourceStatus)?
         for candidate in apps {
             do {
                 let np = try await fetch(candidate)
@@ -147,7 +176,7 @@ public final class NowPlayingMonitor {
                 if best == nil || (best?.np == nil && np != nil) { best = (candidate, np, .connected) }
             } catch {
                 guard firstFailure == nil else { continue }
-                let keep = candidate == app ? nowPlaying : nil
+                let keep = candidate == source ? nowPlaying : nil
                 switch error as? PlayerError {
                 case .notRunning?: firstFailure = (candidate, nil, .notRunning)
                 case .notPermitted?: firstFailure = (candidate, nil, .notPermitted)
@@ -163,11 +192,25 @@ public final class NowPlayingMonitor {
         guard started == generation else { return nil }
 
         apply(newNowPlaying, newStatus, from: result.app)
-        var next = PollPolicy.interval(for: newStatus, nowPlaying: newNowPlaying, watched: watched)
-        // Just launched and not answering yet: keep trying while it is running.
-        if next == nil, !candidates().isEmpty { next = PollPolicy.failed }
+        var next: TimeInterval?
+        if result.app.pushes {
+            // A tab says when something changes, so there's nothing to poll. Only a pause
+            // being held back needs one more look, when the hold runs out, in case the tab
+            // has nothing more to say.
+            next = pauseHoldRemaining()
+        } else {
+            next = PollPolicy.interval(for: newStatus, nowPlaying: newNowPlaying, watched: watched)
+            // Just launched and not answering yet: keep trying while it is running.
+            if next == nil, !candidates().isEmpty { next = PollPolicy.failed }
+        }
         if let next { schedule(after: next) }
         return next
+    }
+
+    /// Seconds until a held-back pause shows; nil if none is being held.
+    private func pauseHoldRemaining() -> TimeInterval? {
+        guard let since = pausedSince, reportedState == .paused, nowPlaying?.state == .playing else { return nil }
+        return max(0.05, pauseHold - now().timeIntervalSince(since))
     }
 
     /// Holds back the pauses players report for a moment while a new song loads or after a
@@ -190,18 +233,19 @@ public final class NowPlayingMonitor {
             pauseHold = t.timeIntervalSince(songChangedAt) < PauseHold.songChangeWindow ? PauseHold.afterSongChange
                 : seek ? PauseHold.afterSeek : 0
         }
-        if t.timeIntervalSince(pausedSince!) < pauseHold { np.state = .playing }
+        // (A millisecond's grace, so a look booked for when the hold ends doesn't land just short.)
+        if t.timeIntervalSince(pausedSince!) < pauseHold - 0.001 { np.state = .playing }
         return np
     }
 
-    private func apply(_ np: NowPlaying?, _ newStatus: SourceStatus, from source: MusicApp?) {
+    private func apply(_ np: NowPlaying?, _ newStatus: SourceStatus, from newSource: PlayerSource?) {
         let changed = newStatus != status
-            || source != app
+            || newSource != source
             || (np == nil) != (nowPlaying == nil)
             || (np.map { !$0.looksSame(as: nowPlaying) } ?? false)
         nowPlaying = np
         status = newStatus
-        app = source
+        source = newSource
         polledAt = now()
         if changed { onChange?() }
     }

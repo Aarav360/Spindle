@@ -32,6 +32,9 @@ enum TurntableApp {
 ///   --lyric-style JSON      the wall lyric's look, just this run, e.g. '{"shadow":"glow","size":1.3}'
 ///                           (keys as in WallLyricStyle; anything left out is the default)
 ///   --paused-lyrics JSON    what lyrics do while paused, just this run, e.g. '{"mode":"dim","delay":0}'
+///   --source NAME           automatic, kaset, appleMusic, spotify or browser, just this run
+///   --follow-music-tab      with --source browser: follow the first music tab a browser lists
+///                           (playing ones first), without going through Settings
 struct LaunchOptions {
     var demo: PlaybackState?
     var snapshotPath: String?
@@ -50,8 +53,10 @@ struct LaunchOptions {
     var hideIcons = false
     var lyricStyle: WallLyricStyle?
     var pausedLyrics: PausedLyrics?
+    var source: MusicSource?
+    var followMusicTab = false
     var overridesSettings: Bool {
-        scene != nil || lyrics != nil || hideIcons || lyricStyle != nil || pausedLyrics != nil
+        scene != nil || lyrics != nil || hideIcons || lyricStyle != nil || pausedLyrics != nil || source != nil
     }
 
     init(_ args: [String] = CommandLine.arguments) {
@@ -74,6 +79,8 @@ struct LaunchOptions {
         hideIcons = args.contains("--hide-icons")
         lyricStyle = value(after: "--lyric-style").flatMap { try? JSONDecoder().decode(WallLyricStyle.self, from: Data($0.utf8)) }
         pausedLyrics = value(after: "--paused-lyrics").flatMap { try? JSONDecoder().decode(PausedLyrics.self, from: Data($0.utf8)) }
+        source = value(after: "--source").flatMap(MusicSource.init(rawValue:))
+        followMusicTab = args.contains("--follow-music-tab")
     }
 }
 
@@ -96,12 +103,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindowController!
     /// The lyric line showing now, if any.
     private var currentLyric: String?
+    /// The link to the browser extension, for the Browser music source.
+    private var bridge: BrowserBridge!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         assets = loadAssets()
         shownSource = settings.musicSource
         model.source = shownSource
         loadPile()
+        if options.demo == nil, options.snapshotPath == nil { startBridge() }
         monitor = makeMonitor()
         monitor.onChange = { [weak self] in self?.nowPlayingChanged() }
         lyrics = LyricsController(position: { [weak self] in self?.monitor.estimatedPosition() })
@@ -159,6 +169,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self.monitor.start() }
         })
         observers.append(center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { note in
+            let quit = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            if let browser = BrowserKind(bundleID: quit) {
+                MainActor.assumeIsolated { self.bridge?.browserQuit(browser) }
+                return
+            }
             guard Self.isMusicApp(note) else { return }
             MainActor.assumeIsolated {
                 // Another chosen app may still be open (Automatic): read that one instead.
@@ -187,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if options.hideIcons { s.hideDesktopIcons = true }
         if let style = options.lyricStyle { s.wallLyricStyle = style }
         if let paused = options.pausedLyrics { s.pausedLyrics = paused }
+        if let source = options.source { s.musicSource = source }
         return s
     }
 
@@ -208,6 +224,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.musicSource != shownSource {
             shownSource = settings.musicSource
             model.source = shownSource
+            if shownSource == .browser {
+                if let f = settings.followedTab, bridge?.followed == nil { bridge?.follow(f) }
+            } else if bridge?.followed != nil {
+                bridge?.unfollow()   // take the mark off the tab
+            }
             monitor.start()   // read the newly chosen app straight away
         }
         windows.options = sceneOptions
@@ -256,15 +277,103 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let playerQueue = DispatchQueue(label: "local.vinylformac.Turntable.player", qos: .utility)
         return NowPlayingMonitor(
-            fetch: { app in
-                try await withCheckedThrowingContinuation { continuation in
-                    playerQueue.async {
-                        continuation.resume(with: Result { () throws(PlayerError) in try PlayerReader.read(app) })
+            sources: { [weak self] source in
+                switch source {
+                case .app(let app):
+                    return try await withCheckedThrowingContinuation { continuation in
+                        playerQueue.async {
+                            continuation.resume(with: Result { () throws(PlayerError) in try PlayerReader.read(app) })
+                        }
                     }
+                case .browserTab:
+                    return await MainActor.run { self?.bridge?.nowPlaying() }
                 }
             },
-            candidates: { [weak self] in self?.runningApps() ?? [] }
+            candidates: { [weak self] in self?.sources() ?? [] }
         )
+    }
+
+    /// Where to read the song from right now: the followed tab while its browser is
+    /// connected, otherwise the chosen apps that are open.
+    private func sources() -> [PlayerSource] {
+        if settings.musicSource == .browser { return bridge?.isLive == true ? [.browserTab] : [] }
+        return runningApps().map(PlayerSource.app)
+    }
+
+    // MARK: - Browser
+
+    private func startBridge() {
+        let bridge = BrowserBridge(followed: settings.musicSource == .browser ? settings.followedTab : nil)
+        self.bridge = bridge
+        bridge.installChromeExtension()
+        bridge.onState = { [weak self] in
+            guard let self, self.settings.musicSource == .browser else { return }
+            Task { await self.monitor.refresh() }
+        }
+        bridge.onConnectionsChanged = { [weak self] in
+            guard let self else { return }
+            self.followFirstMusicTabIfAsked()
+            if self.settings.musicSource == .browser { self.monitor.start() }
+            self.settingsWindow?.refresh()
+        }
+        bridge.onFollowChanged = { [weak self] tab in self?.settings.followedTab = tab }
+        bridge.onClosed = { [weak self] tab in self?.tabClosed(tab) }
+        bridge.onPick = { [weak self] tab in
+            guard let self else { return }
+            log.notice("browser link: picked \(tab.service?.name ?? "a tab", privacy: .public) in \(tab.browser.name, privacy: .public)")
+            self.settings.followedTab = FollowedTab(tab)
+            if self.settings.musicSource != .browser {
+                self.settings.musicSource = .browser   // the button means "use this tab"
+                self.settingsChanged()
+            }
+            self.follow(tab)
+            self.settingsWindow?.refresh()
+        }
+        bridge.start()
+    }
+
+    /// The followed tab closed, or its browser quit: do what Settings says.
+    private func tabClosed(_ tab: FollowedTab) {
+        settings.followedTab = nil
+        switch settings.tabClosedPolicy {
+        case .waitForMe:
+            model.tabClosed = true
+        case .reconnect:
+            if let service = tab.service, bridge.connected.contains(tab.browser) {
+                bridge.reconnect(to: service, in: tab.browser)
+            } else {
+                model.tabClosed = true
+            }
+        case .goBack:
+            settings.musicSource = settings.previousMusicSource
+            settingsChanged()
+        }
+        monitor.start()
+        settingsWindow?.refresh()
+    }
+
+    /// Follows `tab` (from Settings, or `--follow-music-tab`).
+    func follow(_ tab: BrowserTab) {
+        let f = FollowedTab(tab)
+        settings.followedTab = f
+        model.tabClosed = false
+        bridge.follow(f)
+        monitor.start()
+    }
+
+    private var askedToFollow = false
+    private func followFirstMusicTabIfAsked() {
+        guard options.followMusicTab, !askedToFollow, settings.musicSource == .browser, !bridge.connected.isEmpty else { return }
+        askedToFollow = true
+        Task {
+            let tabs = await bridge.listTabs().filter { $0.service != nil }
+            guard let tab = tabs.first(where: \.playing) ?? tabs.first else {
+                log.notice("browser link: no music tab to follow")
+                return
+            }
+            log.notice("browser link: following \(tab.service?.name ?? "a tab", privacy: .public) in \(tab.browser.name, privacy: .public)")
+            follow(tab)
+        }
     }
 
     private nonisolated static let demoStart = Date()
@@ -405,6 +514,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.nowPlaying = np
         model.status = monitor.status
         model.app = monitor.app
+        model.followedTab = settings.musicSource == .browser ? (bridge?.followed ?? settings.followedTab) : nil
+        if monitor.status == .connected { model.tabClosed = false }
         if let np {
             log.notice("\(np.state.rawValue, privacy: .public): \(np.track.title, privacy: .public) by \(np.track.artist, privacy: .public)\(np.isAd ? " (ad)" : "", privacy: .public)")
         } else {

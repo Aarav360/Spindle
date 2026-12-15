@@ -5,12 +5,20 @@ import TurntableCore
 /// Which app Turntable reads the song from.
 enum MusicSource: String, CaseIterable, Identifiable {
     case automatic, kaset, appleMusic, spotify
+    /// One tab in Safari or Chrome, followed through Turntable's browser extension.
+    case browser
 
     var id: String { rawValue }
-    /// The one app this choice means; `nil` for Automatic.
+    /// The one app this choice means; `nil` for Automatic and Browser.
     var app: MusicApp? { MusicApp(rawValue: rawValue) }
-    /// The apps to read, in order.
-    var apps: [MusicApp] { app.map { [$0] } ?? MusicApp.allCases }
+    /// The apps to read, in order. Automatic covers the apps only, never a browser.
+    var apps: [MusicApp] {
+        switch self {
+        case .automatic: return MusicApp.allCases
+        case .browser: return []
+        default: return app.map { [$0] } ?? []
+        }
+    }
 
     var title: String {
         switch self {
@@ -18,6 +26,7 @@ enum MusicSource: String, CaseIterable, Identifiable {
         case .kaset: return "Kaset"
         case .appleMusic: return "Apple Music"
         case .spotify: return "Spotify"
+        case .browser: return "Browser"
         }
     }
 
@@ -27,6 +36,7 @@ enum MusicSource: String, CaseIterable, Identifiable {
         case .kaset: return "YouTube Music"
         case .appleMusic: return "The Music app"
         case .spotify: return "The Spotify app"
+        case .browser: return "A music tab in Safari or Chrome"
         }
     }
 }
@@ -126,7 +136,29 @@ final class Settings {
     /// Kaset until changed: it was the only choice at first.
     var musicSource: MusicSource {
         get { defaults.string(forKey: "musicSource").flatMap(MusicSource.init(rawValue:)) ?? .kaset }
-        set { defaults.set(newValue.rawValue, forKey: "musicSource") }
+        set {
+            let old = musicSource
+            if newValue == .browser, old != .browser { previousMusicSource = old }
+            defaults.set(newValue.rawValue, forKey: "musicSource")
+        }
+    }
+
+    /// The browser tab Turntable follows when the source is Browser; nil when none is.
+    var followedTab: FollowedTab? {
+        get { decoded("followedTab") }
+        set { if let newValue { encode(newValue, "followedTab") } else { defaults.removeObject(forKey: "followedTab") } }
+    }
+
+    /// What to do when the followed tab closes.
+    var tabClosedPolicy: TabClosedPolicy {
+        get { defaults.string(forKey: "tabClosedPolicy").flatMap(TabClosedPolicy.init(rawValue:)) ?? .waitForMe }
+        set { defaults.set(newValue.rawValue, forKey: "tabClosedPolicy") }
+    }
+
+    /// The music app chosen before Browser, for "Go back to my music app".
+    var previousMusicSource: MusicSource {
+        get { defaults.string(forKey: "previousMusicSource").flatMap(MusicSource.init(rawValue:)).flatMap { $0 == .browser ? nil : $0 } ?? .automatic }
+        set { if newValue != .browser { defaults.set(newValue.rawValue, forKey: "previousMusicSource") } }
     }
 
     var menuShortcuts: Set<MenuShortcut> {

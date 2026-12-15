@@ -188,7 +188,7 @@ sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --ou
 ### Building and running
 
 ```bash
-swift test                    # 81 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, the card pile, the arm, lyrics and their style
+swift test                    # 101 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, the card pile, the arm, lyrics and their style
 scripts/build-app.sh --run    # builds build/Turntable.app and (re)launches it
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # renders the scene with live data to a PNG
 open build/Turntable.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
@@ -261,6 +261,15 @@ Now:
 - **Font menu:** each font is listed in its own face (loaded when the menu first opens; symbol fonts, and fonts that can't write their own name, fall back to the menu font).
 - **Preview:** a strip of the current scene's wall at the top of the page with the line warped on in perspective, as on the desktop (the Listening Room's wall on your own wallpaper). It is loaded when the page opens and let go after. Sliders redraw it at once; the desktop follows at most ten times a second and once more on release.
 - **Drawing:** the text is now drawn fully opaque and the opacity goes on the layer, so a shadow fades with it. Out of the box it matches the old snapshots in all three scenes to within 3/255. A line is never more than two lines: wider fonts may shrink a little further (to 10.5% of the strip's height), and anything longer ends in "…" (before, a very long line could spill). The line is drawn only when it or the style changes.
+
+**Browser music, part 1: Chrome** (15 Dec 2026; from `todo/browser-music.md`): a new **Browser** music source, which follows one tab.
+- **The link:** a WebSocket on `127.0.0.1:47391` (`BrowserBridge`). Only the extension's own origin (`chrome-extension://<fixed id>`, fixed by a `key` in the manifest) gets past the handshake; then its `hello` has to carry a secret Turntable wrote into the extension's folder. A throwaway test first showed Chrome keeps the extension connected with a ping every 20 s (7½ minutes watched), that it reconnects within 2 s of Turntable restarting, and that a page's origin is refused.
+- **Reading the page:** the media session (title, artist, album, cover) and the `<video>`/`<audio>` element (position, length, playing), from the extension's own isolated world. On YouTube Music these match the page's values exactly. The player's events say when something changes; bursts (dragging the seek bar fires about 60 a second) are settled for 150 ms and only real changes are sent. Spotify has a fallback that reads its progress bar.
+- **No polling:** the monitor's new `PlayerSource.browserTab` reports changes as they come; the position runs on between reports from the time the page took the reading. A pause held back after a seek or song change gets one more look when the hold ends.
+- **Picking a tab:** click the extension's toolbar button on the tab (switches the source to Browser). The tab's title and the button get a ◉. On a site outside the nine known services, the same click asks Chrome for access to that site.
+- **When the tab closes:** Wait for me (the default; "Tab closed" until another is picked), Reconnect to the same site, or Go back to my music app. A setting, though Settings doesn't show it yet.
+- **Installing:** Turntable copies the extension to `~/Library/Application Support/Turntable/Chrome Extension` with the secret; it's loaded there once with Load unpacked. When Turntable has newer extension files, it reloads the extension in Chrome itself.
+- **Still to do:** the Browser card in Settings › Music App (tab list, Choose Tab…, the tab-closed choice, setup), the menu line ("YouTube Music in Chrome"), Safari, and trying the other services.
 
 Signing: there is no Apple Development certificate on this Mac, so the app is signed ad hoc. macOS may ask again for permission to control Kaset after a rebuild. Adding your Apple ID in Xcode › Settings › Accounts creates a free certificate, and the build script uses it automatically.
 

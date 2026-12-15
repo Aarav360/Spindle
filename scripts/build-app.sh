@@ -22,6 +22,8 @@ cp App/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # drawn by art/icon
 if [[ -d App/Scenes ]]; then
   cp -R App/Scenes "$APP/Contents/Resources/Scenes"
 fi
+# The browser extension; the app copies it to Application Support for Chrome to load.
+cp -R Extension "$APP/Contents/Resources/Extension"
 
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/ {print $2; exit}')"
 if [[ -n "$IDENTITY" ]]; then
