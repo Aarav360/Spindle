@@ -28,7 +28,9 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--res", default="1280x800")
 ap.add_argument("--samples", type=int, default=96)
 ap.add_argument("--save", default=None)
-ap.add_argument("--mood", choices=["evening", "day"], default="evening")
+ap.add_argument("--mood", choices=["evening", "late", "day"], default="evening")
+ap.add_argument("--turntable-only", action="store_true",
+                help="with --export: just the turntable on a transparent background, for wallpaper mode")
 ap.add_argument("--export", default=None, metavar="DIR",
                 help="write the app's scene files (plate, arm frames, sleeve masks, covers, scene.json) to DIR instead of a preview")
 ap.add_argument("--resume", action="store_true", help="with --export: keep files already rendered")
@@ -46,6 +48,10 @@ MOODS = {
     "evening": dict(window=12, window_color=(0.70, 0.66, 0.85), fill=3, fill_color=(0.95, 0.78, 0.62),
                     bulb=120, bulb_color=(1.0, 0.60, 0.26), shade=0.9, world=0.03, exposure=-0.55, candle=True,
                     pendant=9, sunbeam=240, shelf_glow=8),
+    # Late night: the lamp and the candles only, with a little moonlight from the window.
+    "late": dict(window=10, window_color=(0.38, 0.50, 1.0), fill=0.4, fill_color=(0.50, 0.58, 1.0),
+                 bulb=150, bulb_color=(1.0, 0.52, 0.20), shade=1.1, world=0.006, exposure=-0.75, candle=True,
+                 pendant=0, sunbeam=0, shelf_glow=1.5),
 }
 MOOD = MOODS[args.mood]
 
@@ -474,6 +480,18 @@ for i, (dx, lean_i, yaw, kind) in enumerate([(-0.034, LEAN, 0.0, "dots"), (-0.02
     lean_on(o, 0.45 + dx, WALL_Y - i * gap, top_z, lean_i, T, S)
     o.rotation_euler.z = math.radians(yaw)
 
+# A cream card in a little walnut stand, in front of the stack. The app prints the song on it.
+CW, CH, CT = 0.150, 0.095, 0.0015
+card_at = Vector((0.335, -0.125, top_z))
+card_lean = math.radians(14)
+box("card stand", (0.075, 0.032, 0.016), card_at + Vector((0, 0, 0.008)), walnut, bevel=0.002)
+card = box("song card", (CW, CT, CH), (0, 0, 0), mat_plain("card stock", (0.88, 0.84, 0.74), rough=0.9), bevel=0.0004)
+card.rotation_euler = (-card_lean, 0, 0)
+card.location = card_at + Vector((0, CH / 2 * math.sin(card_lean), 0.010 + CH / 2 * math.cos(card_lean)))
+
+# Where lyrics are painted on the wall: above the turntable, below the shelf.
+WALL_TEXT = ((-0.34, 0.995), (0.24, 0.995), (0.24, 0.795), (-0.34, 0.795))   # (x, z): top-left, top-right, bottom-right, bottom-left
+
 # ---------------------------------------------------------------- lamp, vase, wall shelf
 
 import bmesh
@@ -864,7 +882,7 @@ FRAMINGS = {
     # name: (camera location, look-at target, focal length mm, f-stop or None)
     "wide": ((0.0, -1.60, 1.18), (0.0, 0.03, 0.92), 35, None),
     "mid": ((0.05, -1.30, 1.22), (0.0, 0.0, 0.70), 40, 4.0),
-    "close": ((0.02, -0.62, 1.12), (-0.02, 0.0, 0.66), 45, 2.8),
+    "close": ((0.04, -0.98, 1.06), (0.0, 0.02, 0.76), 40, 5.6),
 }
 cam_loc, cam_target, focal, fstop = FRAMINGS[args.framing]
 bpy.ops.object.camera_add(location=cam_loc)
@@ -966,6 +984,18 @@ def save_png(pixels, path):
 
 
 renderable = [o for o in scene.objects if o.type in ("MESH", "CURVE")]
+turntable_names = {"plinth", "foot", "platter", "mat", "record", "label", "spindle", "arm base", "arm rest",
+                   "arm rest cradle", "speed knob"}
+
+
+def base_name(o):
+    return o.name.split(".")[0]
+
+
+def in_shot(quad):
+    xs = [p[0] for p in quad]
+    ys = [p[1] for p in quad]
+    return max(xs) > 0.01 and min(xs) < 0.99 and max(ys) > 0.01 and min(ys) < 0.99
 sleeves = [scene.objects["now playing sleeve"]] + [scene.objects[f"recent sleeve {i}"] for i in range(4)]
 catchers = {"record", "label", "mat", "platter", "plinth", "arm base", "arm rest", "arm rest cradle", "spindle", "speed knob"}
 
@@ -1001,9 +1031,9 @@ angles = [ARM_REST_DEG - step * i for i in range(int((ARM_REST_DEG - end_deg) / 
 base_deg = math.degrees(arm_angle)
 
 layout = {
-    "version": 1,
+    "version": 2,
     "image": [w, h],
-    "plate": "plate.heic",
+    "plate": "plate.png" if args.turntable_only else "plate.heic",   # HEIC would drop the transparency
     "record": {
         "center": img((cx, cy, record_z)),
         "outline": [img((cx + record_r * math.cos(t), cy + record_r * math.sin(t), record_z)) for t in [k * math.pi / 8 for k in range(16)]],
@@ -1018,24 +1048,106 @@ layout = {
 # 1. The plate.
 for o in arm_parts:
     o.hide_render = True
-scene.render.film_transparent = False
-scene.render.use_border = False
-render_to(os.path.join(out, "plate.png"))
+if args.turntable_only:
+    # Only the turntable, cut out of the room render so it looks exactly as it does there,
+    # with its shadow worked out by comparing the console with and without it. (A shadow
+    # catcher would also pick up the shadow of the unseen room.)
+    tt_objects = [o for o in renderable if base_name(o) in turntable_names]
+    corners = [o.matrix_world @ Vector(c) for o in tt_objects for c in o.bound_box]
+    rect = set_border([img(c) for c in corners], 70)
+    layout["plateRect"] = rect
+    work = os.path.join(out, "_work")
+    os.makedirs(work, exist_ok=True)
+
+    def pixels(path):
+        im = bpy.data.images.load(path)
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(im.size[1], im.size[0], 4)   # rows bottom up
+        bpy.data.images.remove(im)
+        return a
+
+    def linear(v):
+        return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+    scene.render.film_transparent = False
+    render_to(os.path.join(work, "with.png"))
+    for o in tt_objects:
+        o.hide_render = True
+    render_to(os.path.join(work, "without.png"))
+    for o in tt_objects:
+        o.hide_render = False
+    for o in renderable:
+        o.is_holdout = o not in tt_objects and o not in arm_parts
+    scene.render.film_transparent = True
+    scene.cycles.samples, scene.cycles.use_denoising = 16, False
+    render_to(os.path.join(work, "matte.png"))
+    for o in renderable:
+        o.is_holdout = False
+
+    rgb = pixels(os.path.join(work, "with.png"))[..., :3]
+    lum = lambda a: (linear(a[..., :3]) * [0.2126, 0.7152, 0.0722]).sum(-1)
+    lit_with, lit_without = lum(pixels(os.path.join(work, "with.png"))), lum(pixels(os.path.join(work, "without.png")))
+    matte = pixels(os.path.join(work, "matte.png"))[..., 3]
+    shadow = np.clip(1 - lit_with / np.maximum(lit_without, 1e-4), 0, 1)
+    # Only on the console in front of and beside the turntable, not on the wall behind it.
+    back = img((tt.x, max(c.y for c in corners) + 0.02, top_z))[1] * h   # rows from the top of the full image
+    rows_from_top = rect[1] + (rect[3] - 1 - np.arange(rect[3]))           # for each row of the crop (bottom up)
+    shadow[rows_from_top < back, :] = 0
+    front = img((tt.x, -console_d / 2, top_z))[1] * h    # the console's front edge: below it is the drawer front
+    shadow[rows_from_top > front - 2, :] = 0
+    shadow = np.clip((shadow - 0.08) / 0.92, 0, 1)      # faint differences are noise and bounce light
+    k = 5   # soften the render noise a little
+    pad = np.pad(shadow, k, mode="edge")
+    shadow = sum(pad[k + dy:k + dy + shadow.shape[0], k + dx:k + dx + shadow.shape[1]]
+                 for dy in range(-k, k + 1) for dx in range(-k, k + 1)) / (2 * k + 1) ** 2
+    shadow *= 0.9
+    # Fade out towards the edges of the crop, so no edge ever shows.
+    yy, xx = np.mgrid[0:shadow.shape[0], 0:shadow.shape[1]]
+    edge = np.minimum.reduce([xx, yy, shadow.shape[1] - 1 - xx, shadow.shape[0] - 1 - yy]).astype(np.float32)
+    shadow *= np.clip(edge / 45, 0, 1)
+    alpha = matte + (1 - matte) * shadow
+    colour = np.where(alpha[..., None] > 1e-4, rgb * (matte / np.maximum(alpha, 1e-4))[..., None], 0)
+    im = bpy.data.images.new("turntable plate", rect[2], rect[3], alpha=True)
+    im.pixels.foreach_set(np.dstack([colour, alpha]).astype(np.float32).ravel())
+    im.filepath_raw = os.path.join(out, "plate.png")
+    im.file_format = "PNG"
+    im.save()
+    scene.cycles.samples, scene.cycles.use_denoising = args.samples, True
+    import shutil
+    shutil.rmtree(work)
+else:
+    scene.render.film_transparent = False
+    scene.render.use_border = False
+    render_to(os.path.join(out, "plate.png"))
+layout["wall"] = None if args.turntable_only else [img((x, WALL_Y - 0.001, z)) for (x, z) in WALL_TEXT]
 
 # 2. Sleeve masks: everything else is a holdout, so the alpha is exactly the visible front.
 scene.cycles.samples = 4
 scene.cycles.use_denoising = False
 layout["sleeves"] = []
-for i, sl in enumerate(sleeves):
+layout["card"] = None
+
+
+def export_surface(obj, name, half_w, half_h, thickness):
+    """Corners of `obj`'s front face and a mask of the part the camera sees; None if out of shot."""
     for o in renderable:
-        o.is_holdout = o is not sl
-    corners = [sl.matrix_world @ Vector((x, -T / 2, z)) for (x, z) in ((-S / 2, S / 2), (S / 2, S / 2), (S / 2, -S / 2), (-S / 2, -S / 2))]
+        o.is_holdout = o is not obj
+    corners = [obj.matrix_world @ Vector((x, -thickness / 2, z)) for (x, z) in
+               ((-half_w, half_h), (half_w, half_h), (half_w, -half_h), (-half_w, -half_h))]
     quad = [img(c) for c in corners]
+    if not in_shot(quad):
+        return None
     scene.render.film_transparent = True
     rect = set_border(quad, 2)
-    name = "now-playing" if i == 0 else f"recent-{i - 1}"
     render_to(os.path.join(out, "masks", name + ".png"))
-    layout["sleeves"].append({"name": name, "corners": quad, "mask": f"masks/{name}.png", "maskRect": rect})
+    return {"name": name, "corners": quad, "mask": f"masks/{name}.png", "maskRect": rect}
+
+
+if not args.turntable_only:
+    for i, sl in enumerate(sleeves):
+        entry = export_surface(sl, "now-playing" if i == 0 else f"recent-{i - 1}", S / 2, S / 2, T)
+        if entry:
+            layout["sleeves"].append(entry)
+    layout["card"] = export_surface(card, "card", CW / 2, CH / 2, CT)
 for o in renderable:
     o.is_holdout = False
 
@@ -1047,7 +1159,7 @@ for o in arm_parts:
 for o in renderable:
     if o in arm_parts:
         continue
-    if o.name.split(".")[0] in catchers:
+    if base_name(o) in catchers:
         o.is_shadow_catcher = True
     else:
         o.visible_camera = False

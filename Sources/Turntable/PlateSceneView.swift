@@ -12,16 +12,30 @@ protocol DesktopScene: NSView {
     func show(_ model: DisplayModel, animated: Bool)
     /// The record's area in this view's coordinates: when it is hidden, nothing worth seeing moves.
     var recordRect: CGRect { get }
+    var options: SceneOptions { get set }
+    /// Height at the bottom of the screen that the Dock may cover.
+    var bottomInset: CGFloat { get set }
+    func showLyric(_ text: String?)
 }
 
-/// The rendered room, filling the screen.
+/// What the menu turns on and off in a scene.
+struct SceneOptions: Equatable {
+    var songCard = true
+    var lyrics: LyricsStyle = .off
+}
+
+/// The rendered room, filling the screen; or in wallpaper mode just the turntable,
+/// standing on the user's own wallpaper at the bottom of the screen.
 ///
 /// Layers, bottom to top, all in the plate's pixel coordinates (origin bottom left):
 ///   plate        the Blender render, with blank sleeves, a blank label and no arm
 ///   sleeves      album art warped onto each sleeve front, multiplied with the plate so
 ///                the room's light and shadows fall across it, cut to the visible part
+///   card         the song title and artist printed on the little card, the same way
+///   wall lyric   the current lyric line painted on the wall
 ///   label        album art in the record's plane, multiplied the same way; it spins
 ///   arm          one pre-rendered tonearm frame at a time
+/// and on top, in screen coordinates, the subtitle band for lyrics.
 @MainActor
 final class PlateSceneView: NSView, DesktopScene {
     private let assets: SceneAssets
@@ -29,7 +43,27 @@ final class PlateSceneView: NSView, DesktopScene {
     private let scene = CALayer()
     private let labelPlane = CALayer()
     private let labelDisc = CALayer()
-    private var sleeveArt: [CALayer] = []   // layout.sleeves order: now playing, then recent-0...3
+    private var sleeveArt: [CALayer] = []   // in layout.sleeves order
+    private let plateLayer = CALayer()
+    private let backdropLayer = CALayer()
+    /// Wallpaper mode with the icons hidden: the user's wallpaper, drawn under the turntable.
+    var backdrop: Wallpaper.Image? {
+        didSet {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            backdropLayer.contents = backdrop?.image
+            backdropLayer.contentsGravity = backdrop?.fills == false ? .resizeAspect : .resizeAspectFill
+            backdropLayer.backgroundColor = backdrop?.fill
+            backdropLayer.frame = bounds
+            CATransaction.commit()
+        }
+    }
+    private let cardContainer = CALayer()
+    private let cardText = CALayer()
+    private var cardKey: String?
+    private let wallLyric = CALayer()
+    private let subtitle = CALayer()
+    private var lyric: String?
     private let armLayer = CALayer()
     private let spin: RecordSpin
     private let arm: ArmAnimator
@@ -40,8 +74,19 @@ final class PlateSceneView: NSView, DesktopScene {
         set { spin.lowPower = newValue }
     }
 
+    var options = SceneOptions() {
+        didSet { if options != oldValue { applyOptions() } }
+    }
+    var bottomInset: CGFloat = 0 {
+        didSet { if bottomInset != oldValue { fit() } }
+    }
+    private var wallpaperMode: Bool { assets.layout.plateRect != nil }
+
     /// Side of the square that art is laid out in before it is warped into place.
     private static let artSide: CGFloat = 512
+    /// The card's print, in pixels (the card is 15 × 9.5 cm).
+    private static let cardSize = CGSize(width: 600, height: 380)
+    private static let wallSize = CGSize(width: 1450, height: 500)
     private static let defaultLabel = CGColor(red: 0.52, green: 0.10, blue: 0.08, alpha: 1)
 
     init(frame: CGRect, assets: SceneAssets) {
@@ -52,9 +97,10 @@ final class PlateSceneView: NSView, DesktopScene {
         layer = root            // layer-hosting: we own the whole layer tree
         wantsLayer = true
         layerContentsRedrawPolicy = .never
-        root.backgroundColor = .black
+        root.backgroundColor = assets.layout.plateRect == nil ? .black : nil
         build()
         fit()
+        applyOptions()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -76,16 +122,25 @@ final class PlateSceneView: NSView, DesktopScene {
         for (i, layer) in sleeveArt.enumerated() {
             let name = assets.layout.sleeves[i].name
             var art: CGImage?
-            if i == 0 {
+            if name == "now-playing" {
                 art = nowArt
-            } else {
+            } else if let k = Int(name.dropFirst("recent-".count)) {
                 // recent-3 is the front of the stack: the song before this one.
-                let back = 3 - (i - 1)
-                if back < model.recent.count {
+                let back = 3 - k
+                if back >= 0, back < model.recent.count {
                     art = model.recent[back].artwork.cgImage(forProposedRect: nil, context: nil, hints: nil)
                 }
             }
             layer.contents = art ?? assets.placeholders[name]
+        }
+        if assets.layout.card != nil {
+            let title = np.map { $0.isAd ? "Advertisement" : $0.track.title } ?? ""
+            let artist = np.flatMap { $0.isAd ? nil : $0.track.artist } ?? ""
+            let key = title + "\u{1}" + artist
+            if key != cardKey {
+                cardKey = key
+                cardText.contents = TextArt.card(title: title, artist: artist, size: Self.cardSize)
+            }
         }
         CATransaction.commit()
 
@@ -107,19 +162,89 @@ final class PlateSceneView: NSView, DesktopScene {
         return scene.convert(r, to: root)
     }
 
+    func showLyric(_ text: String?) {
+        guard text != lyric else { return }
+        lyric = text
+        drawLyric(animated: !isFrozen)
+    }
+
+    // MARK: - Lyrics and options
+
+    private var lyricStyle: LyricsStyle {
+        // Wallpaper mode has no wall to paint on.
+        options.lyrics == .wall && assets.layout.wall == nil ? .subtitles : options.lyrics
+    }
+
+    private func applyOptions() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cardContainer.isHidden = !options.songCard
+        CATransaction.commit()
+        drawLyric(animated: false)
+    }
+
+    private func drawLyric(animated: Bool) {
+        let style = lyricStyle
+        let text = style == .off ? nil : lyric
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (layer, on) in [(wallLyric, style == .wall), (subtitle, style == .subtitles)] {
+            if animated {
+                let fade = CATransition()
+                fade.type = .fade
+                fade.duration = 0.35
+                layer.add(fade, forKey: "fade")
+            }
+            guard on, let text else {
+                layer.contents = nil
+                continue
+            }
+            if layer === wallLyric {
+                layer.contents = TextArt.wallLyric(text, size: Self.wallSize, colour: assets.wallInk)
+            } else {
+                layoutSubtitle(text)
+            }
+        }
+        CATransaction.commit()
+    }
+
+    private func layoutSubtitle(_ text: String) {
+        let scale = window?.backingScaleFactor ?? 2
+        let point = min(max(bounds.height * 0.024, 17), 30)
+        guard let image = TextArt.subtitle(text, maxWidth: min(bounds.width * 0.7, 900), pointSize: point, scale: scale) else { return }
+        let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+        subtitle.contents = image
+        subtitle.contentsScale = scale
+        subtitle.frame = CGRect(x: (bounds.width - size.width) / 2, y: bottomInset + bounds.height * 0.05,
+                                width: size.width, height: size.height)
+    }
+
     // MARK: - Building
 
-    /// Scale the plate to fill the view, cropping the edges if the shapes differ.
+    /// The room fills the view, cropping the edges if the shapes differ. In wallpaper mode
+    /// the turntable stands centred at the bottom, clear of the Dock.
     private func fit() {
-        let size = assets.layout.size
-        let s = max(bounds.width / size.width, bounds.height / size.height)
+        let layout = assets.layout
+        let size = layout.size
+        let s: CGFloat, origin: CGPoint
+        if wallpaperMode {
+            let pf = layout.plateFrame
+            let free = bounds.height - bottomInset
+            s = min(bounds.width * 0.36 / pf.width, free * 0.42 / pf.height)
+            origin = CGPoint(x: bounds.midX - s * pf.midX, y: bottomInset + free * 0.03 - s * pf.minY)
+        } else {
+            s = max(bounds.width / size.width, bounds.height / size.height)
+            origin = CGPoint(x: bounds.midX - s * size.width / 2, y: bounds.midY - s * size.height / 2)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         root.frame = bounds
+        backdropLayer.frame = bounds
         scene.bounds = CGRect(origin: .zero, size: size)
-        scene.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        scene.position = origin
         scene.transform = CATransform3DMakeScale(s, s, 1)
         CATransaction.commit()
+        if let lyric, lyricStyle == .subtitles { layoutSubtitle(lyric) }
     }
 
     private func build() {
@@ -128,9 +253,13 @@ final class PlateSceneView: NSView, DesktopScene {
         let square = [CGPoint(x: 0, y: n), CGPoint(x: n, y: n), CGPoint(x: n, y: 0), CGPoint(x: 0, y: 0)]
         let multiply = CIFilter(name: "CIMultiplyBlendMode")
 
-        scene.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        scene.contents = assets.plate
-        scene.contentsGravity = .resize
+        backdropLayer.masksToBounds = true
+        root.addSublayer(backdropLayer)
+        scene.anchorPoint = .zero
+        plateLayer.frame = layout.plateFrame
+        plateLayer.contents = assets.plate
+        plateLayer.contentsGravity = .resize
+        scene.addSublayer(plateLayer)
         root.addSublayer(scene)
 
         // Sleeves.
@@ -146,7 +275,7 @@ final class PlateSceneView: NSView, DesktopScene {
                 container.mask = m
             }
             let corners = sleeve.corners.map { layout.pixel($0) }.map { CGPoint(x: $0.x - rect.minX, y: $0.y - rect.minY) }
-            let plane = Self.plane(mapping: square, to: corners, side: n)
+            let plane = Self.plane(mapping: square, to: corners, size: CGSize(width: n, height: n))
             let art = CALayer()
             art.frame = CGRect(x: 0, y: 0, width: n, height: n)
             art.contentsGravity = .resizeAspectFill
@@ -157,9 +286,44 @@ final class PlateSceneView: NSView, DesktopScene {
             sleeveArt.append(art)
         }
 
+        // The song card: printed text, multiplied with the card and cut to its visible part.
+        if let card = layout.card {
+            let rect = layout.pixelRect(card.maskRect)
+            cardContainer.frame = rect
+            cardContainer.compositingFilter = multiply
+            if let mask = assets.cardMask {
+                let m = CALayer()
+                m.frame = cardContainer.bounds
+                m.contents = mask
+                cardContainer.mask = m
+            }
+            let size = Self.cardSize
+            let rectCorners = [CGPoint(x: 0, y: size.height), CGPoint(x: size.width, y: size.height),
+                               CGPoint(x: size.width, y: 0), .zero]
+            let corners = card.corners.map { layout.pixel($0) }.map { CGPoint(x: $0.x - rect.minX, y: $0.y - rect.minY) }
+            let plane = Self.plane(mapping: rectCorners, to: corners, size: size)
+            cardText.frame = CGRect(origin: .zero, size: size)
+            cardText.contentsGravity = .resize
+            plane.addSublayer(cardText)
+            cardContainer.addSublayer(plane)
+            scene.addSublayer(cardContainer)
+        }
+
+        // Lyrics painted on the wall, behind everything on the console.
+        if let wall = layout.wall {
+            let size = Self.wallSize
+            let rectCorners = [CGPoint(x: 0, y: size.height), CGPoint(x: size.width, y: size.height),
+                               CGPoint(x: size.width, y: 0), .zero]
+            let plane = Self.plane(mapping: rectCorners, to: wall.map { layout.pixel($0) }, size: size, into: CALayer())
+            wallLyric.frame = CGRect(origin: .zero, size: size)
+            wallLyric.contentsGravity = .resize
+            plane.addSublayer(wallLyric)
+            scene.insertSublayer(plane, above: plateLayer)
+        }
+
         // Label.
         let labelCorners = layout.label.map { layout.pixel($0) }
-        let lp = Self.plane(mapping: square, to: labelCorners, side: n, into: labelPlane)
+        let lp = Self.plane(mapping: square, to: labelCorners, size: CGSize(width: n, height: n), into: labelPlane)
         lp.compositingFilter = multiply
         labelDisc.frame = CGRect(x: 0, y: 0, width: n, height: n)
         labelDisc.cornerRadius = n / 2
@@ -174,14 +338,18 @@ final class PlateSceneView: NSView, DesktopScene {
         armLayer.contentsGravity = .resize
         scene.addSublayer(armLayer)
         arm.show(assets.plan.restIndex)
+
+        // Subtitles sit on top, in screen coordinates.
+        subtitle.contentsGravity = .resize
+        root.addSublayer(subtitle)
     }
 
-    /// A layer whose content square (0...side) appears on screen at `corners`.
-    private static func plane(mapping square: [CGPoint], to corners: [CGPoint], side: CGFloat, into layer: CALayer = CALayer()) -> CALayer {
+    /// A layer whose content rectangle (`size`) appears on screen at `corners`.
+    private static func plane(mapping rect: [CGPoint], to corners: [CGPoint], size: CGSize, into layer: CALayer = CALayer()) -> CALayer {
         layer.anchorPoint = .zero
-        layer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        layer.bounds = CGRect(origin: .zero, size: size)
         layer.position = .zero
-        if let h = Homography(from: square, to: corners) {
+        if let h = Homography(from: rect, to: corners) {
             layer.transform = transform(h)
         }
         return layer

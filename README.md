@@ -13,6 +13,10 @@ Vinyl only works with Spotify and Apple Music. This works with YouTube Music, th
 *The scene with placeholder covers. In the app, the left sleeve and the label show the
 current song's album art, and the stack on the right shows the last four songs played.*
 
+| Late Night | Close-Up | On your own wallpaper |
+|---|---|---|
+| ![Late Night](art/previews/room-late-night.png) | ![Close-Up](art/previews/room-close-up.png) | ![Wallpaper mode](art/previews/wallpaper-mode.png) |
+
 > A personal project, not affiliated with Vinyl or its makers. All artwork is original:
 > the room is built from a Blender script in this repo, and nothing is taken or traced from Vinyl.
 
@@ -24,11 +28,30 @@ current song's album art, and the stack on the right shows the last four songs p
 - **A real-feeling turntable.** The label spins at 33⅓ rpm. The tonearm swings onto the
   record when music starts, moves inward through the song, and returns to its rest on pause.
 - **Recently played.** Previous songs go onto a stack of sleeves, newest at the front.
-- **Light on your Mac.** About 45 MB of memory and 0.1% CPU while the record spins. The spin
+- **Now playing, on a card.** The song and artist are printed on a little card in a walnut
+  stand on the console, lit by the room like everything else.
+- **Synced lyrics.** The line being sung, either painted on the wall above the turntable or
+  as subtitles. Lyrics come from [LRCLIB](https://lrclib.net), a free, open lyrics database
+  with no account. Only the song's title, artist, album and length are sent, once per song,
+  and only while lyrics are turned on.
+- **Three scenes, or your own wallpaper.** The Listening Room (evening), Late Night (the same
+  room lit only by the lamp and candles) and Close-Up (in on the turntable and the card). Or
+  just the turntable, standing at the bottom of your own wallpaper.
+- **Every display, or one.** Pick which displays show the scene.
+- **Hide desktop icons and widgets.** One switch for an uninterrupted view. Nothing is moved
+  or deleted and Finder's settings aren't touched: Turntable's window just sits in front of
+  the icons and widgets (still behind every app window) and catches clicks on the desktop, so
+  you can't click a file you can't see. "Click wallpaper to reveal desktop" still works: a
+  click shows the desktop and the next brings your windows back. Turn it off and they're back. On your own wallpaper,
+  Turntable draws the wallpaper itself to cover them.
+- **Light on your Mac.** About 45 MB of memory (53 MB for the Close-Up, 23 MB on your own
+  wallpaper) and well under 1% CPU while the record spins, lyrics included. The spin
   runs in Core Animation, so the app does no work per frame. It stops completely when windows
   cover the record, the display sleeps, the screen is locked, or the music is paused.
-- **Menu bar only.** No Dock icon. The menu shows the current song and quick links to Kaset
-  and to the macOS permission setting.
+- **Menu bar only.** No Dock icon. The menu has the current song and **Settings…** (⌘,), a
+  window with every option: the scene (picked from thumbnails), the song card, lyrics,
+  hiding desktop icons, displays and Open at Login. The same options are also in the menu as quick submenus, plus
+  links to Kaset and the macOS permission setting. Choices are remembered.
 
 ## Requirements
 
@@ -58,15 +81,18 @@ Useful options:
 ```bash
 open build/Turntable.app --args --demo playing        # fake song: try it without touching your music
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # render the scene with live data to a PNG
-swift test                                             # 36 tests
+build/Turntable.app/Contents/MacOS/Turntable --demo playing --demo-song "Let It Be/The Beatles/243" \
+    --scene late-night --lyrics wall --snapshot scene.png         # try a scene and lyrics without changing settings
+swift test                                             # 45 tests
 ```
 
 ## How it works
 
 ```
 Kaset ──Apple event "get player info" (JSON)──▶ TurntableCore ──▶ desktop window (Core Animation)
-         polled every 1 s playing, 5 s paused,                     plate + sleeve art + label + tonearm
-         never while Kaset is closed
+         polled every 1 s playing, 5 s paused,                     plate + sleeve art + card + lyric
+         never while Kaset is closed                                + label + tonearm + subtitles
+LRCLIB ──one lookup per song, only with lyrics on──▶ synced lines, timed from Kaset's position
 ```
 
 - **`Sources/TurntableCore`**: no UI. Talks to Kaset, parses its JSON, decides how often to
@@ -77,11 +103,15 @@ Kaset ──Apple event "get player info" (JSON)──▶ TurntableCore ──�
   - `plate`: the Blender render, with blank sleeves, a blank label and no tonearm
   - `sleeves`: album art in a perspective layer per sleeve, multiplied with the plate and
     cut to the visible part with a mask
+  - `card`: the song and artist, printed into an image when the song changes and placed on
+    the card the same way
+  - `wall lyric`: the current line, drawn in the wall's plane in a cream dimmed to the wall's light
   - `label`: album art in the record's plane, multiplied the same way, spinning
   - `arm`: one of 47 pre-rendered tonearm frames, each with its own shadow
 
 The record itself is part of the background picture: grooves look the same at every angle,
-so only the label needs to turn.
+so only the label needs to turn. Lyrics use a timer that fires only when the line changes,
+so nothing is redrawn between lines.
 
 ## The scene
 
@@ -97,17 +127,18 @@ Preview a render:
     --framing wide --out preview.png --res 1280x800 --samples 96
 ```
 
-Re-export the scene the app uses (about 15 minutes on an M-series GPU; `--resume` keeps files already rendered):
+Re-export the scenes the app uses (about 40 minutes on an M-series GPU for all four, or name the ones you want):
 
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python art/scene/build_scene.py -- \
-    --framing wide --out /dev/null --res 3024x1964 --samples 192 --export App/Scenes/listening-room
-sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --out App/Scenes/listening-room/plate.heic
-rm App/Scenes/listening-room/plate.png
+scripts/export-scenes.sh                     # listening-room, late-night, close-up, turntable-only
+scripts/export-scenes.sh late-night
 ```
 
-This writes the background, tonearm frames, sleeve masks, placeholder covers and a
-`scene.json` that says where everything sits in the picture.
+Each export writes the background, tonearm frames, sleeve and card masks, placeholder covers
+and a `scene.json` that says where everything sits in the picture, including the patch of
+wall the lyrics are painted on. `--mood` picks `evening`, `late` or `day`; `--framing` picks
+`wide`, `mid` or `close`; `--turntable-only` renders just the turntable on a transparent
+background with its own shadow.
 
 ## Measuring
 
@@ -120,9 +151,7 @@ swift tools/measure/measure.swift Turntable Kaset --minutes 5 --interval 5
 
 ## Status
 
-Working: reading Kaset, the wide framing with live album art, recent covers, tonearm,
-spin, and freezing when hidden.
-
-Still to do: mid and close framings, a transparent mode (just the console and turntable over
-your own wallpaper), settings (displays, launch at login, low power), and synced lyrics.
+Working: reading Kaset, three scenes and the wallpaper mode with live album art, recent covers,
+tonearm, spin and freezing when hidden, the song card, synced lyrics, display choice and
+Open at Login (from the built app).
 [`PLAN.md`](PLAN.md) has the full plan, decisions and measurements.

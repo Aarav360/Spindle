@@ -44,6 +44,13 @@ public struct SceneLayout: Codable, Sendable, Equatable {
     public var sleeves: [Sleeve]
     public var arm: Arm
     public var placeholderCovers: [String: String]
+    /// The card the song title is printed on; `nil` if the scene has none or it is out of shot.
+    public var card: Sleeve?
+    /// Where lyrics are painted on the wall: top-left, top-right, bottom-right, bottom-left.
+    public var wall: [[Double]]?
+    /// Wallpaper mode: the plate covers only this rectangle (pixels, origin top left) and is
+    /// transparent, so the user's wallpaper shows around it. `nil`: the plate fills the image.
+    public var plateRect: [Int]?
 
     public var size: CGSize { CGSize(width: image[0], height: image[1]) }
 
@@ -62,6 +69,11 @@ public struct SceneLayout: Codable, Sendable, Equatable {
         let pts = record.outline.map(pixel)
         let xs = pts.map(\.x), ys = pts.map(\.y)
         return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+
+    /// Where the plate goes, in pixels, origin bottom left.
+    public var plateFrame: CGRect {
+        plateRect.map(pixelRect) ?? CGRect(origin: .zero, size: size)
     }
 
     public static func load(from url: URL) throws -> SceneLayout {

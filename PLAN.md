@@ -145,7 +145,7 @@ This is the biggest single job. Plan: build the room and turntable in **Blender*
 - Not measured: the window server's own cost of drawing the spin. It runs as a system process this tool can't read without sudo. Activity Monitor's Energy tab is the way to compare it.
 - Not watched: the spin itself (no screen-recording permission here), and a live switch from covered to uncovered in one run. The freeze at launch was seen in the log.
 
-### M3: scene artwork (wide framing in the app; mid and close still to do)
+### M3: scene artwork (done 14 Dec 2026: three scenes and a wallpaper mode)
 
 **Done so far.** `art/scene/build_scene.py` builds the Listening Room in Blender 5.3 from shapes, with four free CC0 texture scans from Poly Haven: walnut veneer for the console, black walnut for the turntable base, an oak plank floor, and plaster tinted deep green for the wall. They total 25 MB in `art/textures/`, with sources in `art/textures/CREDITS.md`. If a texture folder is missing, the script falls back to procedural materials. It renders any framing:
 
@@ -157,7 +157,7 @@ The first draft (`art/previews/room-wide-draft.png`) has a deep green wall, a wa
 
 **Lighting.** The default mood is a cozy **evening**. Dusk-blue light comes from the window on the left, the brass lamp is the warm key light, a candle sits by the vase, and a pendant lamp out of shot pools warm light on the turntable. A floating walnut shelf above the turntable holds books, a small framed print, a brass ball and a ceramic pot. Everything is placed so it really touches what it rests on (sleeves and frames lean with their bottom edge on the surface and top edge on the wall), and the pendant hangs straight over the turntable so contact shadows fall underneath things where the camera can see them. The vase is a turned terracotta bud vase with dried pampas. The table lamp has a glossy deep-teal glazed ceramic gourd base, brass fittings and a pleated linen shade. The shelf has a trailing pothos, cloth-bound books with gilt bands and labels against a travertine bookend, an oak-framed print with a snapshot leaning on it, and a stack of books (page edges out) under a lit beeswax candle; a warm LED strip under it washes the wall. Low amber evening sun comes through a window out of shot and throws the window bars and the pampas onto the wall. Sleeves carry generated placeholder covers in previews (`--sleeves art`); the app's plate must be rendered with `--sleeves white` so real album art can be multiplied over blank fronts (shadows then fall across the art naturally). `--mood day` gives the earlier daylight version, which could become a second scene later. Previews: `art/previews/room-wide-full.png` (evening, 2560×1600) and `art/previews/room-wide-day.png`. The 3D scene is saved as `art/scene/listening-room.blend` for looking around in Blender. It is rebuilt from the script, so edit the script rather than the file.
 
-**Still to do on the look.** Render and tune the mid and close framings (only the wide one is exported so far).
+**More scenes (14 Dec 2026).** `--mood late` is the same room late at night: no sun or pendant, a faint blue moon through the window, the lamp and candles doing the work. `--framing close` comes in on the turntable and the song card, with the sleeves cut by the frame edges (sleeves out of shot are left out of `scene.json`). `--turntable-only` renders just the turntable on a transparent background for wallpaper mode: the room is still there but unseen, so the light falls exactly as in the room, and a small shadow catcher under the plinth keeps only the turntable's own shadow. It uses the same camera as the Listening Room, so it shares its tonearm frames. `scripts/export-scenes.sh` exports all four. The mid framing isn't used.
 
 **How the renders become the app's scene (done 14 Dec 2026).** The camera never moves, so the scene is exported once as pictures plus numbers:
 
@@ -181,20 +181,34 @@ sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --ou
 - **Freezing:** the window now fills the screen, so macOS only calls it covered when the whole desktop is hidden. While music plays, the app also checks every two seconds whether app windows cover the record, using the system window list (positions only, no permission needed), and freezes the spin when they do.
 - **Fallback:** if the scene files are missing, the app shows the drawn placeholder turntable as before.
 - **Snapshots:** `--snapshot` now renders through Core Animation's own offscreen renderer, so perspective and blending come out as they do on screen.
-- **Transparent mode** (console and turntable over your own wallpaper) is still to do.
+- **Wallpaper mode:** the window turns transparent and the turntable stands centred at the bottom of the screen, clear of the Dock, at about a third of the screen's width.
 
 **Measured (14 Dec 2026, 30 s, demo song playing, record visible and spinning):** Turntable used 45 MB on average (48 MB peak) and 0.1% CPU, plus 4 MB in the system's image decoder while the background loaded. That is up from 19 MB with the drawn placeholder, almost all of it the full-screen background, and inside the 80 MB target. The exported scene is 7.2 MB on disk (background 0.6 MB as HEIC). Not yet checked: a live switch between covered and uncovered, a second display, and a real song playing through Kaset.
 
 ### Building and running
 
 ```bash
-swift test                    # 36 tests: parsing, polling, error handling, layout, scene maths
+swift test                    # 45 tests: parsing, polling, error handling, layout, scene maths, lyrics
 scripts/build-app.sh --run    # builds build/Turntable.app and (re)launches it
 build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # renders the scene with live data to a PNG
 open build/Turntable.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
 ```
 
-Code: `Sources/TurntableCore` (no UI: Kaset bridge, JSON parsing, polling) and `Sources/Turntable` (app, menu, windows).
+Code: `Sources/TurntableCore` (no UI: Kaset bridge, JSON parsing, polling, scene maths, lyrics parsing) and `Sources/Turntable` (app, menu, settings, windows, text drawing, lyrics timing).
+
+### M4: settings and menu (done 14 Dec 2026)
+
+**Settings…** (⌘,) opens a SwiftUI window with everything in one place: the scenes as thumbnails (read small from each scene's background, only while the window is open), the song card, lyrics, displays and Open at Login. The window is made when opened and let go when closed. The menu also has quick submenus: **Scene** (Listening Room, Late Night, Close-Up, or Turntable Only on My Wallpaper), **Lyrics** (Off, Subtitles, On the Wall), **Show Song on the Card**, **Displays** (a tick per display) and **Open at Login**. Choices live in UserDefaults; displays are remembered by their stable UUID, so a monitor keeps its setting across restarts and reconnections, and new displays are on by default. Open at Login uses `SMAppService.mainApp`, which macOS stores itself; it only works from the built `.app`, so the item is greyed out under `swift run`. Switching scenes lets go of the old one before loading the next, so only one background is in memory. Low Power Mode already slows the spin to 20 fps; there is no separate setting.
+
+**Song card.** A cream card in a walnut stand sits in front of the stack. The app prints "Now playing", the title and the artist into a 600×380 image when the song changes, warps it onto the card's four corners and multiplies it with the render, like the sleeves.
+
+**Measured (14 Dec 2026, 12 s each, demo song playing, subtitles on, record spinning):** Listening Room 43 MB and 0.3% CPU; Close-Up 53 MB and 0.2% (its tonearm frames are bigger); wallpaper mode 23 MB and 0.3%. The four exported scenes take 36 MB on disk, most of it the Close-Up's tonearm frames. Not yet checked by clicking through: switching scenes and displays from the menu while running, and Open at Login (it needs the built app and macOS may ask you to approve it in Login Items).
+
+**Hide desktop icons and widgets (14 Dec 2026).** A setting, off by default, in Settings… and the menu. It only changes what's on screen: the scene window moves from desktop level to ten levels above the desktop icons (Finder's icons sit at the desktop-icon level and widgets two above it; app windows are far higher), and stops being click-through so clicks on the hidden desktop do nothing. The windows are panels that never activate the app. In wallpaper mode the window turns opaque and draws the user's wallpaper (`NSWorkspace.desktopImageURL`, decoded at screen size, with the same fill or fit) under the turntable; some moving wallpapers can't be read, and then the icons stay visible. Drawing the wallpaper adds its decoded size to memory: wallpaper mode went from 21 MB to 44 MB with icons hidden. The room scenes cost nothing extra, since they cover the screen anyway. Because the window catches desktop clicks, macOS's "Click wallpaper to reveal desktop" would stop working, so a plain single click on the window toggles show desktop itself through the Dock's `CoreDockSendNotification("com.apple.showdesktop.awake")`. That call is private but needs no permission, and was tested on this Mac (reveal, then restore). It only fires if that setting is Always (the default) or Stage Manager is on. Mission Control's "show desktop" argument was also tried and didn't help. Finder's `CreateDesktop` setting was the other option, but it needs Finder restarted each time and changes a system setting, so it wasn't used.
+
+### M5: synced lyrics (done 14 Dec 2026)
+
+Lyrics come from LRCLIB: first an exact match on title, artist, album and length, then a search picking the synced result closest in length (within ten seconds). YouTube extras such as "(Official Video)" are taken off the title first. Only those song details are sent, with a User-Agent naming the app and nothing about the user, once per song, and only while lyrics are on; the last eight songs' results are kept in memory. The position comes from Kaset's last reading plus the time since, so lines change on time between the once-a-second polls. A single timer fires when the next line is due (and at least every two seconds, to catch skips), and stops while paused. **On the Wall** draws the line in the wall's plane between the turntable and the shelf, in a cream dimmed to match how lit that patch of wall is in each scene; **Subtitles** is a dark band above the Dock. Wallpaper mode has no wall, so it uses subtitles.
 
 Signing: there is no Apple Development certificate on this Mac, so the app is signed ad hoc. macOS may ask again for permission to control Kaset after a rebuild. Adding your Apple ID in Xcode › Settings › Accounts creates a free certificate, and the build script uses it automatically.
 

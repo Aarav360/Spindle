@@ -27,6 +27,20 @@ struct NowPlayingMonitorTests {
         return (m, counter)
     }
 
+    @Test func estimatesPositionBetweenPolls() async {
+        var clock = Date(timeIntervalSince1970: 1000)
+        let player = FakePlayer([.success(playing), .success(paused)])
+        let m = NowPlayingMonitor(fetch: { try player.next() }, isSourceRunning: { true }, now: { clock })
+        await m.refresh()
+        #expect(m.estimatedPosition() == 45.2)
+        clock += 2.5
+        #expect(abs(m.estimatedPosition()! - 47.7) < 1e-9)   // playing: the clock runs on
+        await m.refresh()
+        clock += 10
+        #expect(m.estimatedPosition() == 45.2)                 // paused: it stays put
+        m.stop()
+    }
+
     @Test func pollsFastWhilePlayingAndSlowWhilePaused() async {
         let (m, _) = monitor(FakePlayer([.success(playing), .success(paused)]))
         #expect(await m.refresh() == PollPolicy.playing)

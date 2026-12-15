@@ -8,7 +8,7 @@ import TurntableCore
 /// at their resting (model) positions: a playing record shows the arm on the record.
 @MainActor
 enum Snapshot {
-    static func write(model: DisplayModel, assets: SceneAssets?, to path: String) {
+    static func write(model: DisplayModel, assets: SceneAssets?, options: SceneOptions, lyric: String?, to path: String) {
         let view: any DesktopScene
         let size: CGSize
         if let assets {
@@ -19,7 +19,12 @@ enum Snapshot {
             size = t.frame.size
             view = t
         }
+        if assets?.layout.plateRect != nil {   // wallpaper mode: a plain stand-in wallpaper, so the shadow shows
+            view.layer?.backgroundColor = CGColor(red: 0.42, green: 0.50, blue: 0.58, alpha: 1)
+        }
+        view.options = options
         view.show(model, animated: false)
+        view.showLyric(lyric)
         CATransaction.flush()
         guard let layer = view.layer, let png = render(layer, size: size) else {
             log.error("snapshot: rendering failed")

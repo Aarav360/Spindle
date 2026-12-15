@@ -1,8 +1,12 @@
 import AppKit
 import TurntableCore
 
-/// One borderless, click-through window per display, sitting at desktop level:
-/// above the wallpaper, below desktop icons and every app window.
+/// One borderless window per chosen display, sitting at desktop level: above the wallpaper,
+/// below desktop icons and every app window, and click-through.
+///
+/// With "hide desktop icons" on, the window sits just above the icons and widgets instead
+/// (still below every app window) and catches clicks, so nobody clicks or drags a file they
+/// can't see; a single click still reveals the desktop if the user has macOS do that. In wallpaper mode it then draws the wallpaper itself, so the icons stay covered.
 ///
 /// With the rendered room, each window fills its screen. Animations freeze when the
 /// record can't be seen: when macOS reports the window fully covered, when app windows
@@ -23,12 +27,20 @@ final class DesktopWindows {
     private var playing = false
     private var coverTimer: Timer?
     private var observers: [NSObjectProtocol] = []
+    private var windowObservers: [NSObjectProtocol] = []   // one per window, dropped on rebuild
     private let floating: Bool
-    private let assets: SceneAssets?
+    private let settings: Settings
+    /// Change with `rebuild`.
+    var assets: SceneAssets?
+    var options = SceneOptions() {
+        didSet { for e in entries { e.scene.options = options } }
+    }
+    private var lyric: String?
 
-    init(floating: Bool = false, assets: SceneAssets?) {
+    init(floating: Bool = false, assets: SceneAssets?, settings: Settings) {
         self.floating = floating
         self.assets = assets
+        self.settings = settings
         let ws = NSWorkspace.shared.notificationCenter
         observe(ws, NSWorkspace.screensDidSleepNotification) { $0.displaysAsleep = true }
         observe(ws, NSWorkspace.screensDidWakeNotification) { $0.displaysAsleep = false }
@@ -52,11 +64,20 @@ final class DesktopWindows {
         })
     }
 
+    /// Makes the windows again: after the scene, the chosen displays or the screens change.
     func rebuild(model: DisplayModel) {
         entries.forEach { $0.window.orderOut(nil) }
-        entries = NSScreen.screens.map(makeEntry)
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        let hidden = settings.hiddenDisplays
+        entries = NSScreen.screens.filter { !hidden.contains($0.stableID) }.map(makeEntry)
         apply(model, animated: false)
         updateFrozen()
+    }
+
+    func showLyric(_ text: String?) {
+        lyric = text
+        for e in entries { e.scene.showLyric(text) }
     }
 
     /// Show the model in every window.
@@ -81,13 +102,26 @@ final class DesktopWindows {
             scene = view
         }
         scene.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        scene.bottomInset = screen.visibleFrame.minY - screen.frame.minY   // the Dock, if it is at the bottom
+        scene.options = options
+        scene.showLyric(lyric)
+        let coverIcons = settings.hideDesktopIcons && !floating
+        var opaque = assets != nil && assets?.layout.plateRect == nil
+        if coverIcons, assets?.layout.plateRect != nil, let plate = scene as? PlateSceneView,
+           let backdrop = Wallpaper.image(for: screen) {
+            plate.backdrop = backdrop
+            opaque = true
+        }
 
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen)
-        window.level = floating ? .floating : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+        // A panel that never activates the app, even when it catches a click.
+        let window = DesktopPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false, screen: screen)
+        window.hidesOnDeactivate = false
+        if coverIcons { window.onDesktopClick = { DesktopReveal.toggle() } }
+        window.level = floating ? .floating : Self.level(coveringIcons: coverIcons)
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
-        window.ignoresMouseEvents = true
-        window.isOpaque = assets != nil
-        window.backgroundColor = assets != nil ? .black : .clear
+        window.ignoresMouseEvents = !coverIcons
+        window.isOpaque = opaque
+        window.backgroundColor = opaque ? .black : .clear
         window.hasShadow = false
         window.isReleasedWhenClosed = false
         window.title = "Turntable"
@@ -95,7 +129,7 @@ final class DesktopWindows {
         window.setFrame(frame, display: false)
         window.orderFrontRegardless()
 
-        observers.append(NotificationCenter.default.addObserver(
+        windowObservers.append(NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
         ) { [weak self, weak window] _ in
             MainActor.assumeIsolated {
@@ -174,6 +208,13 @@ final class DesktopWindows {
             e.scene.setFrozen(frozen)
             log.notice("display \(i, privacy: .public): \(frozen ? "frozen" : "running", privacy: .public) (covered \(e.covered, privacy: .public), record hidden \(e.recordHidden, privacy: .public), asleep \(self.displaysAsleep, privacy: .public), locked \(self.screenLocked, privacy: .public))")
         }
+    }
+
+    /// Desktop level, or a little above the desktop icons (Finder) and widgets (two above
+    /// them) when covering them. Either way far below every app window.
+    static func level(coveringIcons: Bool) -> NSWindow.Level {
+        let key: CGWindowLevelKey = coveringIcons ? .desktopIconWindow : .desktopWindow
+        return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(key)) + (coveringIcons ? 10 : 0))
     }
 
     /// The placeholder plinth is about a third of the screen's usable height, within limits.

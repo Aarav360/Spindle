@@ -30,9 +30,12 @@ public enum PollPolicy {
 public final class NowPlayingMonitor {
     public private(set) var nowPlaying: NowPlaying?
     public private(set) var status: SourceStatus = .notRunning
+    /// When `nowPlaying` was last read from the player.
+    public private(set) var polledAt = Date.distantPast
     public var onChange: (@MainActor () -> Void)?
 
     private let fetch: @Sendable () async throws -> String
+    private let now: @MainActor () -> Date
     private let isSourceRunning: @MainActor () -> Bool
     private var timer: Timer?
     private var inFlight = false
@@ -43,10 +46,22 @@ public final class NowPlayingMonitor {
     ///   - isSourceRunning: whether the player app is running (checked before each poll).
     public init(
         fetch: @escaping @Sendable () async throws -> String,
-        isSourceRunning: @escaping @MainActor () -> Bool
+        isSourceRunning: @escaping @MainActor () -> Bool,
+        now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.fetch = fetch
         self.isSourceRunning = isSourceRunning
+        self.now = now
+    }
+
+    /// Seconds into the song right now: the last reading, plus the time since it if playing.
+    /// The player is only asked once a second, so this fills the gaps (for lyrics).
+    public func estimatedPosition(at date: Date? = nil) -> Double? {
+        guard let np = nowPlaying, !np.isAd, let position = np.position else { return nil }
+        var t = position
+        if np.state == .playing { t += max(0, (date ?? now()).timeIntervalSince(polledAt)) }
+        if let d = np.duration, d > 0 { t = min(t, d) }
+        return t
     }
 
     /// Poll now and keep polling. Call at launch and when the player launches.
@@ -114,6 +129,7 @@ public final class NowPlayingMonitor {
             || (np.map { !$0.looksSame(as: nowPlaying) } ?? false)
         nowPlaying = np
         status = newStatus
+        polledAt = now()
         if changed { onChange?() }
     }
 

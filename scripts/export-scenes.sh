@@ -1,0 +1,47 @@
+#!/bin/zsh
+# Exports every scene the app uses into App/Scenes, from art/scene/build_scene.py.
+# About 40 minutes on an M-series GPU. Usage: scripts/export-scenes.sh [scene ...]
+#
+#   listening-room   the room, evening (the default)
+#   late-night       the same room lit only by the lamp and candles
+#   close-up         closer in on the turntable and the song card
+#   turntable-only   just the turntable, transparent, for "on my wallpaper"
+#                    (shares the listening room's camera and tonearm frames)
+#
+# Each export starts from scratch; logs go to $TMPDIR/turntable-export.
+set -euo pipefail
+cd "${0:A:h}/.."
+B=/Applications/Blender.app/Contents/MacOS/Blender
+LOGS="${TMPDIR:-/tmp}/turntable-export"
+mkdir -p "$LOGS"
+scenes=("$@")
+(( ${#scenes} )) || scenes=(listening-room late-night close-up turntable-only)
+
+run() {  # scene, blender args...
+  local name=$1; shift
+  echo "== $name ($(date +%T))"
+  "$B" -b --factory-startup --python art/scene/build_scene.py -- \
+      --out /dev/null --res 3024x1964 --samples 192 --resume --export "App/Scenes/$name" "$@" \
+      > "$LOGS/$name.log" 2>&1 || { echo "failed: see $LOGS/$name.log"; tail -5 "$LOGS/$name.log"; return 1; }
+  grep Exported "$LOGS/$name.log"
+}
+
+heic() {  # the room plates are opaque: HEIC is a tenth the size of PNG
+  sips -s format heic -s formatOptions 90 "App/Scenes/$1/plate.png" --out "App/Scenes/$1/plate.heic" >/dev/null
+  rm "App/Scenes/$1/plate.png"
+}
+
+for s in $scenes; do
+  rm -rf "App/Scenes/$s"
+  case $s in
+    listening-room) run $s --framing wide --mood evening && heic $s ;;
+    late-night)     run $s --framing wide --mood late && heic $s ;;
+    close-up)       run $s --framing close --mood evening && heic $s ;;
+    turntable-only)
+      [[ -d App/Scenes/listening-room/arm ]] || { echo "export listening-room first"; exit 1; }
+      mkdir -p "App/Scenes/$s" && cp -R App/Scenes/listening-room/arm "App/Scenes/$s/arm"
+      run $s --framing wide --mood evening --turntable-only ;;
+    *) echo "unknown scene: $s"; exit 1 ;;
+  esac
+done
+du -sh App/Scenes/*

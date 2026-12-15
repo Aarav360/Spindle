@@ -13,6 +13,9 @@ final class SceneAssets {
     /// In the same order as `layout.sleeves`.
     let masks: [CGImage?]
     let placeholders: [String: CGImage]
+    let cardMask: CGImage?
+    /// The colour lyrics are painted on the wall in: cream, dimmed to the wall's light.
+    let wallInk: NSColor
 
     private var armCache: [Int: CGImage] = [:]
 
@@ -23,17 +26,63 @@ final class SceneAssets {
         plan = ArmPlan(layout.arm)
         masks = layout.sleeves.map { Self.image(base.appending(path: $0.mask)) }
         placeholders = layout.placeholderCovers.compactMapValues { Self.image(base.appending(path: $0)) }
+        cardMask = layout.card.flatMap { Self.image(base.appending(path: $0.mask)) }
+        let light = Self.wallBrightness(base.appending(path: layout.plate), layout: layout)
+        let k = min(1, 0.30 + 2.4 * light)
+        wallInk = NSColor(srgbRed: 1.0 * k, green: 0.93 * k, blue: 0.80 * k, alpha: 0.88)
+    }
+
+    /// How bright the wall is where lyrics go, 0 to 1, from a small thumbnail of the plate.
+    private static func wallBrightness(_ url: URL, layout: SceneLayout) -> CGFloat {
+        guard let wall = layout.wall, let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 96] as CFDictionary) else { return 0.3 }
+        let w = thumb.width, h = thumb.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0.3 }
+        ctx.draw(thumb, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let xs = wall.map { $0[0] }, ys = wall.map { $0[1] }   // 0-1, origin top left (rows run top down here too)
+        var sum = 0.0, n = 0.0
+        for y in Int(ys.min()! * Double(h))..<max(Int(ys.max()! * Double(h)), 1) {
+            for x in Int(xs.min()! * Double(w))..<max(Int(xs.max()! * Double(w)), 1) where x < w && y < h && x >= 0 && y >= 0 {
+                let i = (y * w + x) * 4
+                sum += (0.2126 * Double(px[i]) + 0.7152 * Double(px[i + 1]) + 0.0722 * Double(px[i + 2])) / 255
+                n += 1
+            }
+        }
+        return n > 0 ? CGFloat(sum / n) : 0.3
     }
 
     /// Looks in the app bundle, then (for `swift run` during development) next to the sources.
-    static func load(named name: String = "listening-room") -> SceneAssets? {
+    /// Where scene `name` may be, in order of preference.
+    static func folders(named name: String) -> [URL] {
         var candidates: [URL] = []
         // For development: TURNTABLE_SCENE_DIR points straight at an exported scene folder.
         if let dir = ProcessInfo.processInfo.environment["TURNTABLE_SCENE_DIR"] { candidates.append(URL(fileURLWithPath: dir)) }
         if let res = Bundle.main.resourceURL { candidates.append(res.appending(path: "Scenes/\(name)")) }
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         candidates.append(repo.appending(path: "App/Scenes/\(name)"))
-        for base in candidates {
+        return candidates
+    }
+
+    /// A small picture of scene `name` for the settings window, or `nil` if it isn't there.
+    static func thumbnail(named name: String, maxPixels: Int = 360) -> CGImage? {
+        for base in folders(named: name) {
+            guard let data = try? Data(contentsOf: base.appending(path: "scene.json")),
+                  let layout = try? JSONDecoder().decode(SceneLayout.self, from: data),
+                  let src = CGImageSourceCreateWithURL(base.appending(path: layout.plate) as CFURL, nil) else { continue }
+            return CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels] as CFDictionary)
+        }
+        return nil
+    }
+
+    static func load(named name: String = "listening-room") -> SceneAssets? {
+        for base in folders(named: name) {
             let json = base.appending(path: "scene.json")
             guard FileManager.default.fileExists(atPath: json.path) else { continue }
             do {

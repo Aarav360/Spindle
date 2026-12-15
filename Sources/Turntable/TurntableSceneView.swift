@@ -308,4 +308,13 @@ extension TurntableSceneView: DesktopScene {
 
     /// The window is only as big as the turntable.
     var recordRect: CGRect { bounds }
+    var options: SceneOptions {
+        get { SceneOptions() }
+        set {}
+    }
+    var bottomInset: CGFloat {
+        get { 0 }
+        set {}
+    }
+    func showLyric(_ text: String?) {}
 }
