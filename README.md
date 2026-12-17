@@ -118,8 +118,10 @@ This builds `build/Turntable.app` and launches it. It lives in the menu bar (a d
 with no Dock icon. If an older Turntable is running, quit it first from its menu.
 
 The app is signed ad hoc unless your Mac has an Apple Development certificate (add your
-Apple ID in Xcode › Settings › Accounts for a free one). With ad hoc signing, macOS may ask
-again for permission to control your music app after each rebuild.
+Apple ID in Xcode › Settings › Accounts for a free one). With ad hoc signing, each rebuild
+loses the permission to control your music app. The script clears the old permission, so
+macOS asks again: click **Allow**. With a certificate, the permission lasts across rebuilds.
+Following a Chrome tab (step 4) needs no such permission.
 
 ### 3. Choose your music
 
