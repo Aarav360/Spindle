@@ -3,3 +3,7 @@ build/
 results/
 .DS_Store
 *.blend1
+
+# Working notes, kept off GitHub
+PLAN.md
+todo/

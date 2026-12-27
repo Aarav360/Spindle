@@ -75,7 +75,7 @@ current song's album art, and the stack on the right shows the last four songs p
 ## Requirements
 
 - A Mac with Apple silicon, running macOS 14 or later
-- Apple's command-line tools (Swift 6) to build the app. Check with `swift --version`; if that
+- Apple's command-line tools (Swift 6, or Xcode 16 or later) to build the app. Check with `swift --version`; if that
   doesn't work, install them and wait for the installer to finish:
   ```bash
   xcode-select --install
@@ -95,9 +95,6 @@ Spindle can follow music in one of two ways. Do steps 1 and 2, then **one** of A
 | **A Mac app**: Spotify, Apple Music or Kaset | [B: music in an app](#b-music-in-an-app) |
 
 ### 1. Get the code
-
-The repository is private. Ask its owner to add your GitHub account, accept the invitation,
-and sign in to GitHub on your Mac (for example with `gh auth login`).
 
 ```bash
 git clone https://github.com/Aarav360/Spindle.git
@@ -293,4 +290,26 @@ swift tools/measure/measure.swift Spindle Kaset --minutes 5 --interval 5
 Working: reading Kaset, Apple Music, Spotify and a Chrome tab, three scenes and the wallpaper mode with live album art, recent covers,
 tonearm, spin and freezing when hidden, the song card, synced lyrics, display choice and
 Open at Login (from the built app).
-[`PLAN.md`](PLAN.md) has the full plan, decisions and measurements.
+
+## Known limits
+
+- **Apple silicon only.** The build script builds for `arm64`.
+- **Chrome only** for music in the browser; Safari isn't supported yet. Of the web players,
+  Spotify has been tried; others may not work as well.
+- **The Spotify Mac app** hasn't been tried live.
+- **A second display** hasn't been checked by hand.
+- **Built from source.** There's no ready-made, notarized download.
+- **"Show desktop"** uses a private Dock call, which would rule out the Mac App Store.
+
+## Credits
+
+- Inspired by [Vinyl for Mac](https://vinylformac.com). Spindle isn't affiliated with Vinyl
+  or its makers, and none of its artwork is taken or traced from it.
+- Textures from [Poly Haven](https://polyhaven.com), CC0: see
+  [art/textures/CREDITS.md](art/textures/CREDITS.md).
+- Lyrics from [LRCLIB](https://lrclib.net) and its contributors.
+- [Kaset](https://github.com/sozercan/kaset), the YouTube Music app Spindle can follow.
+
+## License
+
+[MIT](LICENSE), for the code and the art its scripts make. The Poly Haven textures stay CC0.
