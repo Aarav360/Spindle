@@ -1,6 +1,6 @@
-// Turntable's browser extension: the part inside a music page.
+// Spindle's browser extension: the part inside a music page.
 //
-// Does nothing until Turntable follows this tab. Then it reads the song from the page's
+// Does nothing until Spindle follows this tab. Then it reads the song from the page's
 // media session (title, artist, album, cover) and its <audio>/<video> element (position,
 // length, playing or not), and reports only when something changes: the player's own
 // events say when, so nothing runs on a timer. It also marks the tab's title with ◉.
@@ -8,9 +8,9 @@
 (() => {
   // Injected twice (by the manifest and by hand), once is enough; but a copy left over from
   // before the extension was reloaded is dead (its `chrome.runtime` is gone), so replace it.
-  if (window.__turntable && window.__turntable()) return;
+  if (window.__spindle && window.__spindle()) return;
   const alive = () => { try { return !!chrome.runtime.id; } catch (e) { return false; } };
-  window.__turntable = alive;
+  window.__spindle = alive;
 
   const MARK = "◉ ";
   const top = window === window.top;

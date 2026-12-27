@@ -1,4 +1,6 @@
-# Turntable
+# Spindle
+
+**A turntable for your desktop.**
 
 A desktop turntable for your music on macOS, in the spirit of [Vinyl for Mac](https://vinylformac.com).
 Your desktop becomes a rendered listening room. The song you're playing shows up on the
@@ -50,18 +52,18 @@ current song's album art, and the stack on the right shows the last four songs p
   just the turntable, standing at the bottom of your own wallpaper.
 - **Every display, or one.** Pick which displays show the scene.
 - **Hide desktop icons and widgets.** One switch for an uninterrupted view. Nothing is moved
-  or deleted and Finder's settings aren't touched: Turntable's window just sits in front of
+  or deleted and Finder's settings aren't touched: Spindle's window just sits in front of
   the icons and widgets (still behind every app window) and catches clicks on the desktop, so
   you can't click a file you can't see. "Click wallpaper to reveal desktop" still works: a
   click shows the desktop and the next brings your windows back. Turn it off and they're back. On your own wallpaper,
-  Turntable draws the wallpaper itself to cover them.
+  Spindle draws the wallpaper itself to cover them.
 - **Light on your Mac.** About 45 MB of memory (53 MB for the Close-Up, 23 MB on your own
   wallpaper) and well under 1% CPU while the record spins, lyrics included. The spin
   runs in Core Animation, so the app does no work per frame. It stops completely when windows
   cover the record, the display sleeps, the screen is locked, or the music is paused.
-- **Follows a browser tab.** Click the Turntable button in Chrome's toolbar on any music tab
+- **Follows a browser tab.** Click the Spindle button in Chrome's toolbar on any music tab
   and the turntable follows that tab: song, cover, progress and lyrics, as with the apps. The
-  tab's title gets a ◉ so you can tell which one it is. Turntable switches to Browser by itself.
+  tab's title gets a ◉ so you can tell which one it is. Spindle switches to Browser by itself.
 - **Menu bar only.** No Dock icon. The menu is just the current song, **Settings…** (⌘,) and
   Quit (plus a link to open your music app, or the permission setting, when needed).
   Settings has a search field and a sidebar of sections under a banner of your current
@@ -85,7 +87,7 @@ scenes are in the repo.
 
 ## Setup
 
-Turntable can follow music in one of two ways. Do steps 1 and 2, then **one** of A or B.
+Spindle can follow music in one of two ways. Do steps 1 and 2, then **one** of A or B.
 
 | If you listen in | Follow |
 |---|---|
@@ -98,11 +100,11 @@ The repository is private. Ask its owner to add your GitHub account, accept the 
 and sign in to GitHub on your Mac (for example with `gh auth login`).
 
 ```bash
-git clone https://github.com/Aarav360/Vinylformac.git
+git clone https://github.com/Aarav360/Spindle.git
 ```
 
 ```bash
-cd Vinylformac
+cd Spindle
 ```
 
 ### 2. Build and run
@@ -111,25 +113,25 @@ cd Vinylformac
 scripts/build-app.sh --run
 ```
 
-This builds `build/Turntable.app` and opens it. It lives in the menu bar (a disc icon), with
-no Dock icon. Keep the `Vinylformac` folder: the app is inside it.
+This builds `build/Spindle.app` and opens it. It lives in the menu bar (a disc icon), with
+no Dock icon. Keep the `Spindle` folder: the app is inside it.
 
-A message that Turntable Toggle was skipped is fine. That's an optional extra for Kaset users.
+A message that Spindle Toggle was skipped is fine. That's an optional extra for Kaset users.
 
 ### A. Music in the browser (Chrome)
 
 You don't need any music app. Safari isn't supported yet. Spotify's web player has been
 tried; other music sites may work but haven't all been tested.
 
-1. With Turntable running, open `chrome://extensions` in Chrome and turn on **Developer
+1. With Spindle running, open `chrome://extensions` in Chrome and turn on **Developer
    mode** (top right).
 2. Click **Load unpacked**, press **⌘⇧G**, paste this path, press Return and click
    **Select**:
    ```
-   ~/Library/Application Support/Turntable/Chrome Extension
+   ~/Library/Application Support/Spindle/Chrome Extension
    ```
-3. Pin **Turntable** from Chrome's Extensions (puzzle-piece) menu.
-4. Play a song at [open.spotify.com](https://open.spotify.com), then click the **Turntable**
+3. Pin **Spindle** from Chrome's Extensions (puzzle-piece) menu.
+4. Play a song at [open.spotify.com](https://open.spotify.com), then click the **Spindle**
    button in Chrome's toolbar while on that tab.
 
 The record starts turning, and the tab's title and the button get a ◉. You only do steps 1 to
@@ -139,21 +141,21 @@ In **Settings…** (from the menu bar icon) › **Music App** › **Browser musi
 whether Chrome is connected, pick a tab from a list, and choose what happens when the tab
 closes.
 
-**If it doesn't connect:** click the reload arrow on Turntable in `chrome://extensions`. If
+**If it doesn't connect:** click the reload arrow on Spindle in `chrome://extensions`. If
 that doesn't help, remove it and load it again with the path above.
 
 Good to know:
 
 - **Load the folder in Application Support, not the repo's `Extension/` folder.** The repo's
-  copy has no secret, so Turntable refuses it.
+  copy has no secret, so Spindle refuses it.
 - **Each Mac makes its own secret.** Don't copy that folder from another Mac. Chrome sync
   doesn't carry unpacked extensions either, so load it on each Mac.
 - **Other sites:** on a site that isn't a known music service, the first click also asks
   Chrome for access to it.
-- **Private by design.** The extension only talks to Turntable on this Mac, over
-  `127.0.0.1`. Turntable refuses any other origin, then checks the secret. Apart from the
+- **Private by design.** The extension only talks to Spindle on this Mac, over
+  `127.0.0.1`. Spindle refuses any other origin, then checks the secret. Apart from the
   followed tab's own changes, the only traffic is a small ping every 20 seconds. Tabs are only
-  listed when Turntable asks.
+  listed when Spindle asks.
 
 ### B. Music in an app
 
@@ -168,7 +170,7 @@ The Spotify app hasn't been tried live yet.
 
 1. Open **Settings…** from the menu bar icon (⌘,) and under **Music App** pick your app, or
    **Automatic** for whichever of the three is playing. Kaset is picked to begin with.
-2. Play a song. macOS asks whether Turntable may control the app: click **Allow**. If you
+2. Play a song. macOS asks whether Spindle may control the app: click **Allow**. If you
    said no, turn it on in System Settings › Privacy & Security › Automation.
 
 The app is signed ad hoc unless your Mac has an Apple Development certificate (add your
@@ -181,7 +183,7 @@ loses that permission, and macOS asks again: click **Allow**.
 
 ### Updating
 
-Quit Turntable from its menu, then in the `Vinylformac` folder:
+Quit Spindle from its menu, then in the `Spindle` folder:
 
 ```bash
 git pull
@@ -193,10 +195,10 @@ scripts/build-app.sh --run
 
 The Chrome extension updates and reloads itself after a rebuild.
 
-## Turntable Toggle
+## Spindle Toggle
 
-`scripts/build-app.sh` also builds `build/Turntable Toggle.app` (or build just that with
-`scripts/build-toggle.sh`). Opening it quits Turntable and Kaset if Turntable is running,
+`scripts/build-app.sh` also builds `build/Spindle Toggle.app` (or build just that with
+`scripts/build-toggle.sh`). Opening it quits Spindle and Kaset if Spindle is running,
 which stops the music; otherwise it opens both. To put it on Vorssaint's radial menu, add an
 action, pick **Open an app** and choose the app in `build/`. macOS may ask once to let it
 control the two apps.
@@ -206,33 +208,33 @@ control the two apps.
 Options for testing, mostly without touching your music or your saved settings:
 
 ```bash
-open build/Turntable.app --args --demo playing        # fake song: try it without touching your music
-build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # render the scene with live data to a PNG
-build/Turntable.app/Contents/MacOS/Turntable --demo playing --demo-song "Let It Be/The Beatles/243" \
+open build/Spindle.app --args --demo playing        # fake song: try it without touching your music
+build/Spindle.app/Contents/MacOS/Spindle --snapshot scene.png   # render the scene with live data to a PNG
+build/Spindle.app/Contents/MacOS/Spindle --demo playing --demo-song "Let It Be/The Beatles/243" \
     --scene late-night --lyrics wall --snapshot scene.png         # try a scene and lyrics without changing settings
-build/Turntable.app/Contents/MacOS/Turntable --demo paused --lyrics wall --lyric "Hold on" \
+build/Spindle.app/Contents/MacOS/Spindle --demo paused --lyrics wall --lyric "Hold on" \
     --lyric-style '{"shadow":"glow","size":1.3}' --paused-lyrics '{"mode":"dim","delay":0}' --snapshot lyric.png
-build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 8   # watch song changes, one every 8 s
-build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-taps 4,4.5,8,11   # watch pause and play
-build/Turntable.app/Contents/MacOS/Turntable --front --demo playing --demo-cycle 4 --demo-pile 10   # watch cards tossed onto a pile
-build/Turntable.app/Contents/MacOS/Turntable --source browser --follow-music-tab   # follow the first music tab, just this run
+build/Spindle.app/Contents/MacOS/Spindle --front --demo playing --demo-cycle 8   # watch song changes, one every 8 s
+build/Spindle.app/Contents/MacOS/Spindle --front --demo playing --demo-taps 4,4.5,8,11   # watch pause and play
+build/Spindle.app/Contents/MacOS/Spindle --front --demo playing --demo-cycle 4 --demo-pile 10   # watch cards tossed onto a pile
+build/Spindle.app/Contents/MacOS/Spindle --source browser --follow-music-tab   # follow the first music tab, just this run
 swift test                                             # 101 tests
 ```
 
 ## How it works
 
 ```
-Kaset ──Apple event "get player info" (JSON)──▶ TurntableCore ──▶ desktop window (Core Animation)
+Kaset ──Apple event "get player info" (JSON)──▶ SpindleCore ──▶ desktop window (Core Animation)
          polled every 1 s playing, 5 s paused,                     plate + sleeve art + card + lyric
          never while Kaset is closed                                + label + tonearm + subtitles
 LRCLIB ──one lookup per song, only with lyrics on──▶ synced lines, timed from Kaset's position
 Chrome tab ──extension: media session + <video>/<audio>, sent on change──▶ WebSocket on 127.0.0.1
 ```
 
-- **`Sources/TurntableCore`**: no UI. Talks to Kaset, parses its JSON, decides how often to
+- **`Sources/SpindleCore`**: no UI. Talks to Kaset, parses its JSON, decides how often to
   poll, and does the scene maths: the perspective mapping (homography) for the art, which
   tonearm frame to show, and whether windows cover the record.
-- **`Sources/Turntable`**: the app. One click-through window per display at desktop level
+- **`Sources/Spindle`**: the app. One click-through window per display at desktop level
   (above the wallpaper, below your icons), the menu bar item, and the layer tree:
   - `plate`: the Blender render, with blank sleeves, a blank label and no tonearm
   - `sleeves`: album art in a perspective layer per sleeve, multiplied with the plate and
@@ -283,7 +285,7 @@ background with its own shadow.
 estimated power for an app and its helper processes:
 
 ```bash
-swift tools/measure/measure.swift Turntable Kaset --minutes 5 --interval 5
+swift tools/measure/measure.swift Spindle Kaset --minutes 5 --interval 5
 ```
 
 ## Status

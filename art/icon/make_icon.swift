@@ -1,4 +1,4 @@
-// Draws Turntable's app icon: a record with an amber label and a tonearm, on a walnut
+// Draws Spindle's app icon: a record with an amber label and a tonearm, on a walnut
 // tile, following the macOS icon grid (an 824 pt tile on a 1024 pt canvas).
 // Usage: swift art/icon/make_icon.swift OUT.png
 import AppKit

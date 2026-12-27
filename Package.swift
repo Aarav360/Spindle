@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "Turntable",
+    name: "Spindle",
     platforms: [.macOS(.v14)],
     targets: [
         // Logic with no UI: reading Kaset, parsing its JSON, deciding when to poll.
-        .target(name: "TurntableCore"),
+        .target(name: "SpindleCore"),
         // The menu bar app and desktop windows.
-        .executableTarget(name: "Turntable", dependencies: ["TurntableCore"]),
-        .testTarget(name: "TurntableCoreTests", dependencies: ["TurntableCore"]),
+        .executableTarget(name: "Spindle", dependencies: ["SpindleCore"]),
+        .testTarget(name: "SpindleCoreTests", dependencies: ["SpindleCore"]),
     ]
 )

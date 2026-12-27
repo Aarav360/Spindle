@@ -1,12 +1,12 @@
-// Turntable's browser extension: the background half.
+// Spindle's browser extension: the background half.
 //
-// Keeps a WebSocket open to Turntable on this Mac (127.0.0.1 only), lists tabs when
-// Turntable asks (only while its Settings window is open), and follows the one tab
-// Turntable picks: the content script in that tab reports what it plays, and this passes
+// Keeps a WebSocket open to Spindle on this Mac (127.0.0.1 only), lists tabs when
+// Spindle asks (only while its Settings window is open), and follows the one tab
+// Spindle picks: the content script in that tab reports what it plays, and this passes
 // it on. Nothing here polls: besides the followed tab's own changes, the only traffic is a
 // small ping every 20 seconds, which also keeps Chrome from unloading this worker.
 
-importScripts("config.js");   // TURNTABLE = { port, token, build }, written by Turntable
+importScripts("config.js");   // SPINDLE = { port, token, build }, written by Spindle
 
 const BROWSER = typeof safari !== "undefined" || /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent)
   ? "safari" : "chrome";
@@ -30,12 +30,12 @@ function connect() {
   if (ws && ws.readyState <= WebSocket.OPEN) return;
   clearTimeout(retry);
   let socket;
-  try { socket = new WebSocket(`ws://127.0.0.1:${TURNTABLE.port}`); } catch (e) { return; }
+  try { socket = new WebSocket(`ws://127.0.0.1:${SPINDLE.port}`); } catch (e) { return; }
   ws = socket;
   socket.onopen = async () => {
     await ready;
     send({ type: "hello", browser: BROWSER, version: chrome.runtime.getManifest().version,
-           build: TURNTABLE.build, token: TURNTABLE.token });
+           build: SPINDLE.build, token: SPINDLE.token });
     clearInterval(pinger);
     pinger = setInterval(() => send({ type: "ping" }), PING_EVERY);
     if (follow && follow.tabId != null) startFollowing(follow.tabId);   // pick up where we were
@@ -44,7 +44,7 @@ function connect() {
   socket.onclose = () => {
     clearInterval(pinger);
     if (ws === socket) ws = null;
-    retry = setTimeout(connect, 5000);   // Turntable quit or restarted; the alarm also tries
+    retry = setTimeout(connect, 5000);   // Spindle quit or restarted; the alarm also tries
   };
   socket.onerror = () => {};
 }
@@ -64,7 +64,7 @@ async function handle(msg) {
       return;
     case "unfollow": return unfollow();
     case "ping": return send({ type: "pong" });
-    case "reload": return chrome.runtime.reload();   // Turntable updated this folder
+    case "reload": return chrome.runtime.reload();   // Spindle updated this folder
   }
 }
 
@@ -131,7 +131,7 @@ async function startFollowing(tabId) {
     // No access to this site yet: the user grants it by clicking the toolbar button there.
     chrome.action.setBadgeBackgroundColor({ tabId, color: "#b5651d" });
     chrome.action.setBadgeText({ tabId, text: "!" });
-    chrome.action.setTitle({ tabId, title: "Turntable: click to let it read this tab" }).catch(() => {});
+    chrome.action.setTitle({ tabId, title: "Spindle: click to let it read this tab" }).catch(() => {});
     send({ type: "needsAccess", tabId });
   }
 }
@@ -152,11 +152,11 @@ chrome.action.onClicked.addListener(async (tab) => {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#777777" });
     chrome.action.setBadgeText({ tabId: tab.id, text: "off" });
-    chrome.action.setTitle({ tabId: tab.id, title: "Turntable isn't running" });
+    chrome.action.setTitle({ tabId: tab.id, title: "Spindle isn't running" });
     connect();
     return;
   }
-  // Turntable decides, and answers with "follow".
+  // Spindle decides, and answers with "follow".
   send({ type: "pick", tab: { browser: BROWSER, tabId: tab.id, windowId: tab.windowId, windowIndex: 1,
                               title: tab.title || "", url: tab.url || "", playing: !!tab.audible, active: true } });
 });
@@ -165,12 +165,12 @@ chrome.action.onClicked.addListener(async (tab) => {
 function showMark(old, now) {
   if (old != null && old !== now) {
     chrome.action.setBadgeText({ tabId: old, text: "" }).catch(() => {});
-    chrome.action.setTitle({ tabId: old, title: "Turntable: follow this tab" }).catch(() => {});
+    chrome.action.setTitle({ tabId: old, title: "Spindle: follow this tab" }).catch(() => {});
   }
   if (now != null) {
     chrome.action.setBadgeBackgroundColor({ tabId: now, color: "#8a5a2b" }).catch(() => {});
     chrome.action.setBadgeText({ tabId: now, text: "\u25C9" }).catch(() => {});
-    chrome.action.setTitle({ tabId: now, title: "Turntable is following this tab" }).catch(() => {});
+    chrome.action.setTitle({ tabId: now, title: "Spindle is following this tab" }).catch(() => {});
   }
 }
 
@@ -201,7 +201,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (follow.service && change.audible === true && matchesHosts(tab.url, follow.hosts)) followTab(tabId);
 });
 
-// Turntable may not be running when the browser starts, or may restart: try now and then.
+// Spindle may not be running when the browser starts, or may restart: try now and then.
 chrome.alarms.create("connect", { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(connect);
 chrome.runtime.onStartup.addListener(connect);

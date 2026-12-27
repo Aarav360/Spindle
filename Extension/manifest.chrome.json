@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Turntable",
+  "name": "Spindle",
   "version": "1.0.0",
-  "description": "Lets Turntable on this Mac follow a music tab: the song, its cover and how far through it is.",
+  "description": "Lets Spindle on this Mac follow a music tab: the song, its cover and how far through it is.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmj6ePv3a6K3uO0HNaj3j82DplAbxPPtQXIRCybgFzh8Idk1WULPFoKysKjve7Ka+IV056UUGZ3vVuhjTLZ1VQbx2/gRxkbgfVSkzHemoJHDY2tDbU1wDUfvTZWrspC1LpaviXd47AXVo14gHMJYZd/U9tA+TQM23ApwO3ohA8n6kmMzpHEBw/cEsuoE4YCR3mhk3sMy7hc6KioYh9dTppn++jIECOFT/J9uZw7mh0W+ZHfrZM/27Txa5vdt6DJVBWEVt8u6OAwBhLYa8lv66L25R8hxmx2s+6uN1CcFJyFge3Y4IP7pzB+mUinyW04zowHW/2So36bkNBFCJiJOdrwIDAQAB",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
-  "action": { "default_title": "Turntable: follow this tab", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "action": { "default_title": "Spindle: follow this tab", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
   "permissions": ["tabs", "storage", "scripting", "alarms"],
   "host_permissions": [
     "https://music.youtube.com/*", "https://open.spotify.com/*", "https://music.apple.com/*", "https://*.music.apple.com/*",

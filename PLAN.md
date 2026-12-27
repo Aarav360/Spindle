@@ -1,9 +1,9 @@
-# Vinyl-style turntable for YouTube Music: plan
+# Spindle: plan
 
 Personal project for this Mac only. Two parts:
 
 1. **Player:** use [Kaset](https://github.com/sozercan/kaset) (free, open source, native Swift) for YouTube Music, after it passes a measured lightness test.
-2. **Turntable:** build our own desktop turntable app, modelled on Vinyl for Mac's Listening Room scene, that reads the current song from Kaset.
+2. **Spindle:** build our own desktop turntable app, with a cozy listening-room scene, that reads the current song from Kaset.
 
 ## Decisions so far
 
@@ -12,7 +12,7 @@ Personal project for this Mac only. Two parts:
 | YouTube Music account | Premium. Kaset needs it for full playback. |
 | Player | Kaset 0.15.0 (installed through Homebrew). Building our own player would not be lighter: any app that plays Premium YouTube Music has to run YouTube's web player, and that browser view is most of Kaset's weight. |
 | Music source for the turntable | YouTube Music only, through Kaset's AppleScript `get player info`, which returns JSON (track, artist, album, artwork URL, playing state, position). The code review showed it reads in-memory state, so it is cheap to call every second. |
-| Look | Same layout and feel as Vinyl's scene: room, turntable, three framings (wide, mid, close), album art on the sleeve and label, a stack of recent covers. **We make our own artwork. Nothing is taken or traced from Vinyl.** |
+| Look | A warm listening room: room, turntable, three framings (wide, mid, close), album art on the sleeve and label, a stack of recent covers. **We make our own artwork. Nothing is taken or traced from Vinyl.** |
 | Rendering | Pre-rendered room images with baked lighting, plus only the moving parts drawn live. No live 3D scene. See "How the turntable draws" below. |
 | Power saving | Stop all animation when the window is fully covered, a full-screen app is in front, the screen is locked or asleep, or music is paused. |
 
@@ -88,7 +88,7 @@ The camera never moves, so most of the scene can be a still image:
 - Artwork is shrunk to the size it is drawn at. Only the last few covers are kept, as small thumbnails.
 - Targets (mine): under about 80 MB memory; about 0% CPU when hidden or paused; under about 2% while spinning on screen. Each milestone ends with a run of the measurement tool.
 
-### Features (matching Vinyl's list)
+### Features
 
 | Feature | Milestone |
 |---|---|
@@ -183,26 +183,26 @@ sips -s format heic -s formatOptions 90 App/Scenes/listening-room/plate.png --ou
 - **Snapshots:** `--snapshot` now renders through Core Animation's own offscreen renderer, so perspective and blending come out as they do on screen.
 - **Wallpaper mode:** the window turns transparent and the turntable stands centred at the bottom of the screen, clear of the Dock, at about a third of the screen's width.
 
-**Measured (14 Dec 2026, 30 s, demo song playing, record visible and spinning):** Turntable used 45 MB on average (48 MB peak) and 0.1% CPU, plus 4 MB in the system's image decoder while the background loaded. That is up from 19 MB with the drawn placeholder, almost all of it the full-screen background, and inside the 80 MB target. The exported scene is 7.2 MB on disk (background 0.6 MB as HEIC). Not yet checked: a live switch between covered and uncovered, a second display, and a real song playing through Kaset.
+**Measured (14 Dec 2026, 30 s, demo song playing, record visible and spinning):** Spindle used 45 MB on average (48 MB peak) and 0.1% CPU, plus 4 MB in the system's image decoder while the background loaded. That is up from 19 MB with the drawn placeholder, almost all of it the full-screen background, and inside the 80 MB target. The exported scene is 7.2 MB on disk (background 0.6 MB as HEIC). Not yet checked: a live switch between covered and uncovered, a second display, and a real song playing through Kaset.
 
 ### Building and running
 
 ```bash
 swift test                    # 101 tests: parsing, polling, holding short pauses, choosing between apps, error handling, layout, scene maths, the card pile, the arm, lyrics and their style
-scripts/build-app.sh --run    # builds build/Turntable.app and (re)launches it
-build/Turntable.app/Contents/MacOS/Turntable --snapshot scene.png   # renders the scene with live data to a PNG
-open build/Turntable.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
-build/Turntable.app/Contents/MacOS/Turntable --demo paused --lyrics wall --lyric "Hold on" \
+scripts/build-app.sh --run    # builds build/Spindle.app and (re)launches it
+build/Spindle.app/Contents/MacOS/Spindle --snapshot scene.png   # renders the scene with live data to a PNG
+open build/Spindle.app --args --demo playing --front   # fake song, floated above all windows to watch or measure it
+build/Spindle.app/Contents/MacOS/Spindle --demo paused --lyrics wall --lyric "Hold on" \
     --lyric-style '{"font":"rounded","shadow":"glow"}' --paused-lyrics '{"mode":"showPaused","delay":0}' --snapshot lyric.png
 ```
 
 `--lyric-style` and `--paused-lyrics` take JSON with any of the settings' keys (see `WallLyricStyle` and `PausedLyrics`); what's left out is the default, and like `--scene` and `--lyrics` they don't touch the saved settings.
 
-Code: `Sources/TurntableCore` (no UI: Kaset bridge, JSON parsing, polling, scene maths, lyrics parsing) and `Sources/Turntable` (app, menu, settings, windows, text drawing, lyrics timing).
+Code: `Sources/SpindleCore` (no UI: Kaset bridge, JSON parsing, polling, scene maths, lyrics parsing) and `Sources/Spindle` (app, menu, settings, windows, text drawing, lyrics timing).
 
 ### M4: settings and menu (done 14 Dec 2026)
 
-**Settings…** (⌘,) opens a SwiftUI window with a sidebar of sections (redesigned 15 Dec, in the style of System Settings): Scene, Now Playing, Desktop, Displays, Menu Bar and General, each a page of rows with an icon, a title and a line of explanation, so new settings go in the section they belong to. Every page opens with a banner: a strip of the current scene with the Turntable mark (a record with an amber label on a walnut tile, drawn in SwiftUI), the song, and Kaset's state. A search field at the top of the sidebar narrows the sections by name and keywords ("lyrics", "icons", "login" …) and jumps to the first match. It holds the scenes as thumbnails (read small from each scene's background, only while the window is open), the song card, lyrics, displays and Open at Login. The window is made when opened and let go when closed. Since 15 Dec the menu bar menu is minimal by default (the song, Settings… and Quit, plus Open Kaset or the permission link when needed), and a **Menu bar shortcuts** section in Settings picks which options also appear in the menu, in a fixed order. The available shortcuts: **Scene** (Listening Room, Late Night, Close-Up, or Turntable Only on My Wallpaper), **Lyrics** (Off, Subtitles, On the Wall), **Show Song on the Card**, **Displays** (a tick per display) and **Open at Login**. Choices live in UserDefaults; displays are remembered by their stable UUID, so a monitor keeps its setting across restarts and reconnections, and new displays are on by default. Open at Login uses `SMAppService.mainApp`, which macOS stores itself; it only works from the built `.app`, so the item is greyed out under `swift run`. Switching scenes lets go of the old one before loading the next, so only one background is in memory. Low Power Mode already slows the spin to 20 fps; there is no separate setting.
+**Settings…** (⌘,) opens a SwiftUI window with a sidebar of sections (redesigned 15 Dec, in the style of System Settings): Scene, Now Playing, Desktop, Displays, Menu Bar and General, each a page of rows with an icon, a title and a line of explanation, so new settings go in the section they belong to. Every page opens with a banner: a strip of the current scene with the Spindle mark (a record with an amber label on a walnut tile, drawn in SwiftUI), the song, and Kaset's state. A search field at the top of the sidebar narrows the sections by name and keywords ("lyrics", "icons", "login" …) and jumps to the first match. It holds the scenes as thumbnails (read small from each scene's background, only while the window is open), the song card, lyrics, displays and Open at Login. The window is made when opened and let go when closed. Since 15 Dec the menu bar menu is minimal by default (the song, Settings… and Quit, plus Open Kaset or the permission link when needed), and a **Menu bar shortcuts** section in Settings picks which options also appear in the menu, in a fixed order. The available shortcuts: **Scene** (Listening Room, Late Night, Close-Up, or Turntable Only on My Wallpaper), **Lyrics** (Off, Subtitles, On the Wall), **Show Song on the Card**, **Displays** (a tick per display) and **Open at Login**. Choices live in UserDefaults; displays are remembered by their stable UUID, so a monitor keeps its setting across restarts and reconnections, and new displays are on by default. Open at Login uses `SMAppService.mainApp`, which macOS stores itself; it only works from the built `.app`, so the item is greyed out under `swift run`. Switching scenes lets go of the old one before loading the next, so only one background is in memory. Low Power Mode already slows the spin to 20 fps; there is no separate setting.
 
 **Song card.** A cream card in a walnut stand sits in front of the stack. The app prints "Now playing", the title and the artist into a 600×380 image when the song changes, warps it onto the card's four corners and multiplies it with the render, like the sleeves. Long titles shrink to fit on two lines and long artists on one, never splitting a word (15 Dec, after "#BrooklynBloodPop!" wrapped mid-word); wall lyrics shrink the same way to stay within two lines.
 
@@ -256,24 +256,23 @@ Now:
 **Lyric style** (later the same day; from `todo/wall-lyrics-style.md`): a new Settings › Lyrics page.
 - **Show lyrics:** the Off / Subtitles / On the Wall choice moved here from Now Playing, plus **Timing**, which shows lines up to 1.5 s earlier or later (in tenths) for songs whose timing is off.
 - **While paused** (wall and subtitles): Keep showing (as before), Dim (to 10–80%), Fade out, Hide, or Show "❚❚ Paused" in the same style; after at once, 2, 5, 15 or 30 s. The wait happens inside Core Animation (an animation that starts later), so no timer runs while paused, and the blips the pause hold already filters never set it off. Playing again brings the line back over 0.3 s. Checked live: a 0.5 s pause changed nothing; a real one faded from 2 s after it began, and the line was back 0.3 s after play.
-- **On the wall:** Classic (the system serif, as before), Modern, Rounded, Typewriter or any installed family; weight; italic (slanted if the font has no italic); size 60–160%; Match the room or a custom colour (dimmed by the wall's light either way); opacity; none, soft shadow or glow with a strength; leading, centre or trailing (right-to-left lyrics flip); Reset to Default. Saved as JSON (`WallLyricStyle`, `PausedLyrics` in TurntableCore, every field optional and clamped).
+- **On the wall:** Classic (the system serif, as before), Modern, Rounded, Typewriter or any installed family; weight; italic (slanted if the font has no italic); size 60–160%; Match the room or a custom colour (dimmed by the wall's light either way); opacity; none, soft shadow or glow with a strength; leading, centre or trailing (right-to-left lyrics flip); Reset to Default. Saved as JSON (`WallLyricStyle`, `PausedLyrics` in SpindleCore, every field optional and clamped).
 - **Style presets:** Classic (the default), Gallery, Neon, Liner Notes and Poster, each shown as a tile drawn on the current wall; clicking one sets the whole style, and the tile matching the current style is marked (`WallLyricPreset.matching`).
 - **Font menu:** each font is listed in its own face (loaded when the menu first opens; symbol fonts, and fonts that can't write their own name, fall back to the menu font).
 - **Preview:** a strip of the current scene's wall at the top of the page with the line warped on in perspective, as on the desktop (the Listening Room's wall on your own wallpaper). It is loaded when the page opens and let go after. Sliders redraw it at once; the desktop follows at most ten times a second and once more on release.
 - **Drawing:** the text is now drawn fully opaque and the opacity goes on the layer, so a shadow fades with it. Out of the box it matches the old snapshots in all three scenes to within 3/255. A line is never more than two lines: wider fonts may shrink a little further (to 10.5% of the strip's height), and anything longer ends in "…" (before, a very long line could spill). The line is drawn only when it or the style changes.
 
 **Browser music, part 1: Chrome** (15 Dec 2026; from `todo/browser-music.md`): a new **Browser** music source, which follows one tab.
-- **The link:** a WebSocket on `127.0.0.1:47391` (`BrowserBridge`). Only the extension's own origin (`chrome-extension://<fixed id>`, fixed by a `key` in the manifest) gets past the handshake; then its `hello` has to carry a secret Turntable wrote into the extension's folder. A throwaway test first showed Chrome keeps the extension connected with a ping every 20 s (7½ minutes watched), that it reconnects within 2 s of Turntable restarting, and that a page's origin is refused.
+- **The link:** a WebSocket on `127.0.0.1:47391` (`BrowserBridge`). Only the extension's own origin (`chrome-extension://<fixed id>`, fixed by a `key` in the manifest) gets past the handshake; then its `hello` has to carry a secret Spindle wrote into the extension's folder. A throwaway test first showed Chrome keeps the extension connected with a ping every 20 s (7½ minutes watched), that it reconnects within 2 s of Spindle restarting, and that a page's origin is refused.
 - **Reading the page:** the media session (title, artist, album, cover) and the `<video>`/`<audio>` element (position, length, playing), from the extension's own isolated world. On YouTube Music these match the page's values exactly. The player's events say when something changes; bursts (dragging the seek bar fires about 60 a second) are settled for 150 ms and only real changes are sent. Spotify has a fallback that reads its progress bar.
 - **No polling:** the monitor's new `PlayerSource.browserTab` reports changes as they come; the position runs on between reports from the time the page took the reading. A pause held back after a seek or song change gets one more look when the hold ends.
 - **Picking a tab:** click the extension's toolbar button on the tab (switches the source to Browser). The tab's title and the button get a ◉. On a site outside the nine known services, the same click asks Chrome for access to that site.
 - **When the tab closes:** Wait for me (the default; "Tab closed" until another is picked), Reconnect to the same site, or Go back to my music app. A setting, though Settings doesn't show it yet.
-- **Installing:** Turntable copies the extension to `~/Library/Application Support/Turntable/Chrome Extension` with the secret; it's loaded there once with Load unpacked. When Turntable has newer extension files, it reloads the extension in Chrome itself.
+- **Installing:** Spindle copies the extension to `~/Library/Application Support/Spindle/Chrome Extension` with the secret; it's loaded there once with Load unpacked. When Spindle has newer extension files, it reloads the extension in Chrome itself.
 - **Still to do:** the Browser card in Settings › Music App (tab list, Choose Tab…, the tab-closed choice, setup), the menu line ("YouTube Music in Chrome"), Safari, and trying the other services.
 
 Signing: there is no Apple Development certificate on this Mac, so the app is signed ad hoc. macOS may ask again for permission to control Kaset after a rebuild. Adding your Apple ID in Xcode › Settings › Accounts creates a free certificate, and the build script uses it automatically.
 
 ## Open questions
 
-1. Optional: if you buy Vinyl ($9.99), we can check which Apple frameworks it links to, without taking any of its artwork, to confirm the rendering approach.
-2. A name for the app.
+1. A name for the app: answered, Spindle.
