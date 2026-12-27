@@ -114,6 +114,8 @@ scripts/build-app.sh --run
 This builds `build/Turntable.app` and opens it. It lives in the menu bar (a disc icon), with
 no Dock icon. Keep the `Vinylformac` folder: the app is inside it.
 
+A message that Turntable Toggle was skipped is fine. That's an optional extra for Kaset users.
+
 ### A. Music in the browser (Chrome)
 
 You don't need any music app. Safari isn't supported yet. Spotify's web player has been
@@ -190,6 +192,14 @@ scripts/build-app.sh --run
 ```
 
 The Chrome extension updates and reloads itself after a rebuild.
+
+## Turntable Toggle
+
+`scripts/build-app.sh` also builds `build/Turntable Toggle.app` (or build just that with
+`scripts/build-toggle.sh`). Opening it quits Turntable and Kaset if Turntable is running,
+which stops the music; otherwise it opens both. To put it on Vorssaint's radial menu, add an
+action, pick **Open an app** and choose the app in `build/`. macOS may ask once to let it
+control the two apps.
 
 ## Trying things out
 

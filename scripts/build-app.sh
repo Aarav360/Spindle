@@ -45,6 +45,8 @@ else
 fi
 echo "Built $APP"
 
+scripts/build-toggle.sh
+
 if [[ "${1:-}" == "--run" ]]; then
   pkill -x Turntable 2>/dev/null || true
   open "$APP"
