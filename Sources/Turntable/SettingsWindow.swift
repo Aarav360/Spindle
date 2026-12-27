@@ -13,6 +13,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let clearSleeves: () -> Void
     private let styleChanged: () -> Void
     private let currentLyric: () -> String?
+    /// Set by the app once the link to the browser extension exists.
+    var browser: BrowserPanel?
     private var window: NSWindow?
     private var model: SettingsModel?
 
@@ -59,7 +61,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         m.page = page
         model = m
         let host = NSHostingController(rootView: SettingsView(model: m, display: display,
-                                                                  clearPile: clearPile, clearSleeves: clearSleeves))
+                                                                  browser: browser, clearPile: clearPile, clearSleeves: clearSleeves))
         host.sizingOptions = []   // the window sets the size, not the content
         window.contentViewController = host
     }
@@ -288,6 +290,7 @@ final class SettingsModel {
 struct SettingsView: View {
     @Bindable var model: SettingsModel
     var display: DisplayModel
+    var browser: BrowserPanel?
     var clearPile: () -> Void = {}
     var clearSleeves: () -> Void = {}
     @State private var search = ""
@@ -395,9 +398,10 @@ struct SettingsView: View {
                     musicRow(source)
                 }
             }
+            if model.musicSource == .browser, let browser { BrowserCard(panel: browser) }
             Card(title: "Other apps") {
                 Row(symbol: "questionmark.app", tint: .gray, title: "Something else",
-                    detail: "Turntable can read apps that let other apps ask what's playing (through AppleScript). Players in a web browser can't be read this way. Kaset plays YouTube Music as a Mac app, so it works.") {
+                    detail: "Turntable can read apps that let other apps ask what's playing (through AppleScript). For a player in Chrome, pick Browser above.") {
                     EmptyView()
                 }
             }
@@ -407,12 +411,15 @@ struct SettingsView: View {
     private func musicRow(_ source: MusicSource) -> some View {
         let selected = model.musicSource == source
         let installed = source.app.map { model.appIcons[$0] != nil } ?? true
+        let chrome = source == .browser ? NSWorkspace.shared.urlForApplication(withBundleIdentifier: BrowserKind.chrome.bundleID) : nil
         return Button {
             model.musicSource = source
         } label: {
             HStack(spacing: 12) {
                 if let app = source.app, let icon = model.appIcons[app] {
                     Image(nsImage: icon).resizable().frame(width: 34, height: 34).padding(-3)
+                } else if let chrome {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: chrome.path)).resizable().frame(width: 34, height: 34).padding(-3)
                 } else {
                     IconTile(symbol: source == .automatic ? "wand.and.stars" : "music.note",
                              tint: source == .automatic ? .purple : source == .spotify ? .green : .gray, size: 28)

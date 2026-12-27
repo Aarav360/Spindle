@@ -27,6 +27,7 @@ struct BrowserProtocolTests {
         #expect(try parse(#"{"type":"ping"}"#) == .ping)
         #expect(try parse(#"{"type":"pong"}"#) == .pong)
         #expect(try parse(#"{"type":"closed","tabId":42}"#) == .closed(tabId: 42))
+        #expect(try parse(#"{"type":"needsAccess","tabId":3}"#) == .needsAccess(tabId: 3))
         #expect(try parse(#"{"type":"pick","tab":{"browser":"chrome","tabId":3,"windowId":1,"title":"x","url":"https://www.youtube.com/watch?v=1"}}"#)
             == .pick(BrowserTab(browser: .chrome, tabId: 3, windowId: 1, title: "x", url: "https://www.youtube.com/watch?v=1")))
     }

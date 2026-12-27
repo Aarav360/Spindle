@@ -105,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var currentLyric: String?
     /// The link to the browser extension, for the Browser music source.
     private var bridge: BrowserBridge!
+    private var browserPanel: BrowserPanel!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         assets = loadAssets()
@@ -161,6 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.settingsChanged()
             self?.settingsWindow.refresh()   // keep an open Settings window in step with the menu
         }, openSettings: { [weak self] in self?.settingsWindow.show() })
+        browserPanel = BrowserPanel(settings: settings, bridge: bridge, follow: { [weak self] in self?.follow($0) })
+        settingsWindow.browser = browserPanel
         if options.openSettings { settingsWindow.show(page: options.settingsPage.flatMap(SettingsPage.init(rawValue:))) }
 
         let center = NSWorkspace.shared.notificationCenter
@@ -230,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 bridge?.unfollow()   // take the mark off the tab
             }
             monitor.start()   // read the newly chosen app straight away
+            browserPanel?.update()
         }
         windows.options = sceneOptions
         lyrics.enabled = settings.lyrics != .off
@@ -314,7 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.followFirstMusicTabIfAsked()
             if self.settings.musicSource == .browser { self.monitor.start() }
-            self.settingsWindow?.refresh()
+            self.browserPanel?.update()
         }
         bridge.onFollowChanged = { [weak self] tab in self?.settings.followedTab = tab }
         bridge.onClosed = { [weak self] tab in self?.tabClosed(tab) }
@@ -327,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.settingsChanged()
             }
             self.follow(tab)
+            self.browserPanel?.update()
             self.settingsWindow?.refresh()
         }
         bridge.start()
@@ -349,6 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsChanged()
         }
         monitor.start()
+        browserPanel?.update()
         settingsWindow?.refresh()
     }
 
@@ -357,6 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let f = FollowedTab(tab)
         settings.followedTab = f
         model.tabClosed = false
+        model.followedTab = f
         bridge.follow(f)
         monitor.start()
     }

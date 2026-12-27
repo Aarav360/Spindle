@@ -186,6 +186,10 @@ final class BrowserBridge {
             needsAccess = false
             latest = s
             onState?()
+        case .needsAccess(let tabId):
+            guard let f = followed, f.browser == browser, f.tabId == tabId else { return }
+            needsAccess = true
+            onConnectionsChanged?()
         case .pick(let tab):
             guard tab.browser == browser else { return }
             onPick?(tab)

@@ -244,6 +244,8 @@ public enum ExtensionMessage: Equatable, Sendable {
     case closed(tabId: Int)
     /// The user clicked the extension's toolbar button on this tab: follow it.
     case pick(BrowserTab)
+    /// The followed tab's site needs the user's OK (the toolbar button) before it can be read.
+    case needsAccess(tabId: Int)
     case ping
     case pong
 
@@ -269,6 +271,7 @@ public enum ExtensionMessage: Equatable, Sendable {
         case "tabs": return .tabs(try d.decode(Tabs.self, from: data).tabs)
         case "state": return .state(try d.decode(TabState.self, from: data))
         case "closed": return .closed(tabId: try d.decode(Closed.self, from: data).tabId)
+        case "needsAccess": return .needsAccess(tabId: try d.decode(Closed.self, from: data).tabId)
         case "pick": return .pick(try d.decode(Pick.self, from: data).tab)
         case "ping": return .ping
         case "pong": return .pong

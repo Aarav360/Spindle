@@ -32,6 +32,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let header = NSMenuItem(title: model.summary, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
+        // With Browser, where the song is coming from.
+        if settings.musicSource == .browser, model.status == .connected, let tab = model.followedTab {
+            let from = NSMenuItem(title: tab.label, action: nil, keyEquivalent: "")
+            from.isEnabled = false
+            menu.addItem(from)
+        }
         switch model.status {
         case .notRunning:
             // Automatic has no one app to open.

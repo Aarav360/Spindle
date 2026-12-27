@@ -36,7 +36,7 @@ enum MusicSource: String, CaseIterable, Identifiable {
         case .kaset: return "YouTube Music"
         case .appleMusic: return "The Music app"
         case .spotify: return "The Spotify app"
-        case .browser: return "A music tab in Safari or Chrome"
+        case .browser: return "A music tab in Chrome"
         }
     }
 }

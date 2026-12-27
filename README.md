@@ -72,31 +72,30 @@ current song's album art, and the stack on the right shows the last four songs p
 
 ## Requirements
 
-- macOS 14 or later, Apple silicon
-- Xcode's command-line tools (Swift 6) to build. If `swift --version` doesn't work, install
-  them with:
+- A Mac with Apple silicon, running macOS 14 or later
+- Apple's command-line tools (Swift 6) to build the app. Check with `swift --version`; if that
+  doesn't work, install them and wait for the installer to finish:
   ```bash
   xcode-select --install
   ```
-- Something to play music, any of:
-  - [Kaset](https://github.com/sozercan/kaset) with a YouTube Music account (Premium for full
-    playback):
-    ```bash
-    brew install --cask kaset
-    ```
-  - Apple Music or Spotify (the apps)
-  - a music tab in Google Chrome (YouTube Music, Spotify, Apple Music, SoundCloud and other web
-    players), through Turntable's extension
+- Somewhere to play music: see the two setups below
 
 Blender is only needed to re-render the scenes (`scripts/export-scenes.sh`). The rendered
 scenes are in the repo.
 
 ## Setup
 
+Turntable can follow music in one of two ways. Do steps 1 and 2, then **one** of A or B.
+
+| If you listen in | Follow |
+|---|---|
+| **Google Chrome** (for example Spotify at open.spotify.com) | [A: music in the browser](#a-music-in-the-browser-chrome) |
+| **A Mac app**: Spotify, Apple Music or Kaset | [B: music in an app](#b-music-in-an-app) |
+
 ### 1. Get the code
 
-The repository is private, so sign in to GitHub on that Mac first (for example with
-`gh auth login`, or with your Git credentials).
+The repository is private. Ask its owner to add your GitHub account, accept the invitation,
+and sign in to GitHub on your Mac (for example with `gh auth login`).
 
 ```bash
 git clone https://github.com/Aarav360/Vinylformac.git
@@ -106,70 +105,81 @@ git clone https://github.com/Aarav360/Vinylformac.git
 cd Vinylformac
 ```
 
-On a Mac that already has it, `git pull` instead, then build again (step 2).
-
 ### 2. Build and run
 
 ```bash
 scripts/build-app.sh --run
 ```
 
-This builds `build/Turntable.app` and launches it. It lives in the menu bar (a disc icon),
-with no Dock icon. If an older Turntable is running, quit it first from its menu.
+This builds `build/Turntable.app` and opens it. It lives in the menu bar (a disc icon), with
+no Dock icon. Keep the `Vinylformac` folder: the app is inside it.
 
-The app is signed ad hoc unless your Mac has an Apple Development certificate (add your
-Apple ID in Xcode › Settings › Accounts for a free one). With ad hoc signing, each rebuild
-loses the permission to control your music app. The script clears the old permission, so
-macOS asks again: click **Allow**. With a certificate, the permission lasts across rebuilds.
-Following a Chrome tab (step 4) needs no such permission.
+### A. Music in the browser (Chrome)
 
-### 3. Choose your music
+You don't need any music app. Safari isn't supported yet. Spotify's web player has been
+tried; other music sites may work but haven't all been tested.
 
-Open **Settings…** from the menu bar icon (⌘,) and pick under **Music App**: Kaset, Apple
-Music, Spotify, Automatic (whichever of those three is playing) or Browser (a Chrome tab, see
-step 4).
-
-The first time Turntable reads a music app, macOS asks whether Turntable may control it.
-Click **Allow**. If you said no, turn it on in System Settings › Privacy & Security ›
-Automation.
-
-Optional: **General › Open at Login**, and the scene, lyrics and desktop options.
-
-### 4. The Chrome extension (to follow a browser tab)
-
-Do this once on each Mac, after Turntable has run at least once.
-
-1. Turntable writes the extension, with a secret made for this Mac, to:
+1. With Turntable running, open `chrome://extensions` in Chrome and turn on **Developer
+   mode** (top right).
+2. Click **Load unpacked**, press **⌘⇧G**, paste this path, press Return and click
+   **Select**:
    ```
    ~/Library/Application Support/Turntable/Chrome Extension
    ```
-2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked**, press **⌘⇧G**, paste the path above, press Return and click
-   **Select**.
-4. Pin **Turntable** from Chrome's Extensions (puzzle-piece) menu.
+3. Pin **Turntable** from Chrome's Extensions (puzzle-piece) menu.
+4. Play a song at [open.spotify.com](https://open.spotify.com), then click the **Turntable**
+   button in Chrome's toolbar while on that tab.
 
-Then click the Turntable button on the tab you want followed. Turntable switches to Browser
-and follows that tab: the tab's title and the button get a ◉. On a site that isn't one of the
-known music services, the first click also asks Chrome for access to that site. Click the
-button on another tab to switch to it.
+The record starts turning, and the tab's title and the button get a ◉. You only do steps 1 to
+3 once. After restarting Chrome, click the button on your music tab again.
+
+In **Settings…** (from the menu bar icon) › **Music App** › **Browser music** you can see
+whether Chrome is connected, pick a tab from a list, and choose what happens when the tab
+closes.
+
+**If it doesn't connect:** click the reload arrow on Turntable in `chrome://extensions`. If
+that doesn't help, remove it and load it again with the path above.
 
 Good to know:
 
 - **Load the folder in Application Support, not the repo's `Extension/` folder.** The repo's
   copy has no secret, so Turntable refuses it.
-- **Each Mac makes its own secret.** Don't copy the folder from another Mac: load the one
-  this Mac's Turntable wrote.
-- **Chrome sync doesn't carry unpacked extensions** to your other computers, so load it on
-  each one.
-- **Updates are automatic.** After a `git pull` and rebuild, Turntable updates the folder and
-  reloads the extension in Chrome itself.
+- **Each Mac makes its own secret.** Don't copy that folder from another Mac. Chrome sync
+  doesn't carry unpacked extensions either, so load it on each Mac.
+- **Other sites:** on a site that isn't a known music service, the first click also asks
+  Chrome for access to it.
 - **Private by design.** The extension only talks to Turntable on this Mac, over
   `127.0.0.1`. Turntable refuses any other origin, then checks the secret. Apart from the
   followed tab's own changes, the only traffic is a small ping every 20 seconds. Tabs are only
   listed when Turntable asks.
-- Safari support is planned.
+
+### B. Music in an app
+
+Use any of the Spotify app, Apple Music, or
+[Kaset](https://github.com/sozercan/kaset) (YouTube Music; Premium for full playback):
+
+```bash
+brew install --cask kaset
+```
+
+The Spotify app hasn't been tried live yet.
+
+1. Open **Settings…** from the menu bar icon (⌘,) and under **Music App** pick your app, or
+   **Automatic** for whichever of the three is playing. Kaset is picked to begin with.
+2. Play a song. macOS asks whether Turntable may control the app: click **Allow**. If you
+   said no, turn it on in System Settings › Privacy & Security › Automation.
+
+The app is signed ad hoc unless your Mac has an Apple Development certificate (add your
+Apple ID in Xcode › Settings › Accounts for a free one). With ad hoc signing, each rebuild
+loses that permission, and macOS asks again: click **Allow**.
+
+### Optional
+
+**Settings…** also has **General › Open at Login**, and the scene, lyrics and desktop options.
 
 ### Updating
+
+Quit Turntable from its menu, then in the `Vinylformac` folder:
 
 ```bash
 git pull
@@ -178,6 +188,8 @@ git pull
 ```bash
 scripts/build-app.sh --run
 ```
+
+The Chrome extension updates and reloads itself after a rebuild.
 
 ## Trying things out
 
