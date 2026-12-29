@@ -6,15 +6,23 @@ cd "${0:A:h}/.."
 
 APP="build/Spindle Toggle.app"
 ID=io.github.aarav360.SpindleToggle
-rm -rf "$APP"
-mkdir -p build
+mkdir -p build/.toggle
 # AppleScript can only compile this if it can find both apps. Without them (say, music in the
-# browser and no Kaset) skip the toggle rather than fail the whole build.
-if ! osacompile -o "$APP" App/Toggle.applescript 2>/dev/null; then
-  rm -rf "$APP"
-  echo "Skipped Spindle Toggle: it needs Kaset and a built Spindle.app"
+# browser and no Kaset) skip the toggle rather than fail the whole build. macOS can also miss a
+# Spindle.app built a moment ago, so a toggle from an earlier build stays until a new one compiles:
+# it finds the apps by their IDs, so it still works.
+if ! osacompile -o "build/.toggle/Spindle Toggle.app" App/Toggle.applescript 2>/dev/null; then
+  rm -rf build/.toggle
+  if [[ -d "$APP" ]]; then
+    echo "Kept the Spindle Toggle from an earlier build"
+  else
+    echo "Skipped Spindle Toggle: it needs Kaset and a built Spindle.app. If you have both, run scripts/build-toggle.sh"
+  fi
   exit 0
 fi
+rm -rf "$APP"
+mv "build/.toggle/Spindle Toggle.app" "$APP"
+rmdir build/.toggle
 
 PLIST="$APP/Contents/Info.plist"
 # Spindle's own icon, so launchers show it. Recent macOS gives an applet an icon in
