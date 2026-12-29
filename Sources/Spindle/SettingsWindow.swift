@@ -34,7 +34,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func show(page: SettingsPage? = nil) {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 620),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: true)
             w.title = "Spindle Settings"
@@ -45,7 +45,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             w.delegate = self
             window = w
             refresh()
-            w.setContentSize(NSSize(width: 820, height: 560))
+            w.setContentSize(NSSize(width: 820, height: 620))
             w.center()
         }
         if let page { model?.page = page }
@@ -175,6 +175,14 @@ final class SettingsModel {
             loadPreview()
         }
     }
+    /// The Listening Room is showing, in any of its looks.
+    var inRoom: Bool { SettingsView.roomLooks.contains { $0.folder == sceneFolder } }
+    /// The look the Listening Room has, or had when it was last showing.
+    var roomFolder: String { inRoom ? sceneFolder : settings.roomLook.rawValue }
+    var onWallpaper: Bool {
+        get { sceneFolder == "turntable-only" }
+        set { sceneFolder = newValue ? "turntable-only" : settings.scene.rawValue }
+    }
     var lyrics: LyricsStyle { didSet { settings.lyrics = lyrics; changed() } }
     /// Seconds later (or earlier, below 0) than the player says.
     var lyricsOffset: Double { didSet { settings.lyricsOffset = lyricsOffset; changed() } }
@@ -228,7 +236,7 @@ final class SettingsModel {
         openAtLogin = settings.launchesAtLogin
         displays = NSScreen.screens.map { Display(id: $0.stableID, name: $0.localizedName) }
         var thumbs: [String: NSImage] = [:]
-        for name in SettingsView.scenes.map(\.folder) {
+        for name in SceneChoice.allCases.map(\.rawValue) + ["turntable-only"] {
             if let cg = SceneAssets.thumbnail(named: name) {
                 thumbs[name] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
             }
@@ -299,12 +307,9 @@ struct SettingsView: View {
     @State private var confirmClear = false
     @State private var confirmClearSleeves = false
 
-    static let scenes: [(folder: String, title: String, detail: String)] = [
-        ("listening-room", "Listening Room", "Evening, lamp and candle light"),
-        ("late-night", "Late Night", "Just the lamp and candles"),
-        ("close-up", "Close-Up", "In on the turntable and the card"),
-        ("night-train", "Night Train", "A sleeper cabin, mountains going by"),
-        ("turntable-only", "On My Wallpaper", "Just the turntable, on your own wallpaper"),
+    /// The Listening Room's looks: `SceneChoice.roomLooks`.
+    static let roomLooks: [(folder: String, title: String)] = [
+        ("listening-room", "Evening"), ("late-night", "Late Night"), ("close-up", "Close-Up"),
     ]
 
     var body: some View {
@@ -384,12 +389,26 @@ struct SettingsView: View {
     private var scenePage: some View {
         VStack(spacing: 22) {
             Card(title: "Choose a scene", footer: "The scene fills your desktop behind every window. It switches as soon as you pick one.") {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
-                    ForEach(Self.scenes, id: \.folder) { scene in
-                        sceneCard(scene.folder, scene.title, scene.detail)
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(spacing: 10) {
+                        sceneCard(model.roomFolder, "Listening Room", "A cozy room, in three looks", selected: model.inRoom)
+                        if model.inRoom {
+                            roomLookPictures.transition(.opacity.combined(with: .move(edge: .top)))
+                        }
                     }
+                    .clipped()
+                    sceneCard("night-train", "Night Train", "A sleeper cabin, mountains going by",
+                              selected: model.sceneFolder == "night-train")
                 }
+                .animation(.easeOut(duration: 0.2), value: model.inRoom)
                 .padding(.vertical, 4)
+            }
+            Card(title: "Your own wallpaper") {
+                Row(symbol: "macwindow", tint: .teal, title: "Just the turntable, on my wallpaper",
+                    detail: "Leaves the room out. Turn it off, or pick a scene above, to bring one back.") {
+                    Toggle("", isOn: $model.onWallpaper).labelsHidden().toggleStyle(.switch)
+                }
+                .disabled(model.thumbnails["turntable-only"] == nil)
             }
             Card(title: "Night Train") {
                 Row(symbol: "curtains.closed", tint: .indigo, title: "Close the curtains when paused",
@@ -575,24 +594,52 @@ struct SettingsView: View {
 
     // MARK: - Pieces
 
-    private func sceneCard(_ folder: String, _ title: String, _ detail: String) -> some View {
-        let selected = model.sceneFolder == folder
-        return Button {
+    /// Drops down under the Listening Room while it is the scene: a little picture of each look.
+    private var roomLookPictures: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(Self.roomLooks, id: \.folder) { look in
+                let selected = model.sceneFolder == look.folder
+                Button {
+                    model.sceneFolder = look.folder
+                } label: {
+                    VStack(spacing: 4) {
+                        Color.secondary.opacity(0.2)
+                            .overlay {
+                                if let image = model.thumbnails[look.folder] {
+                                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                                }
+                            }
+                            .frame(height: 48)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
+                        Text(look.title).font(.caption.weight(selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.thumbnails[look.folder] == nil)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private func sceneCard(_ folder: String, _ title: String, _ detail: String, selected: Bool) -> some View {
+        Button {
             model.sceneFolder = folder
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Group {
                     if let image = model.thumbnails[folder] {
                         Image(nsImage: image).resizable()
-                            .aspectRatio(contentMode: folder == "turntable-only" ? .fit : .fill)
-                            .padding(folder == "turntable-only" ? 14 : 0)
+                            .aspectRatio(contentMode: .fill)
                     } else {
                         Color.secondary.opacity(0.2)
                     }
                 }
                 .frame(height: 118)
                 .frame(maxWidth: .infinity)
-                .background(folder == "turntable-only" ? Color(red: 0.42, green: 0.50, blue: 0.58) : .clear)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8)
                     .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 3 : 1))
@@ -606,6 +653,7 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .disabled(model.thumbnails[folder] == nil)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

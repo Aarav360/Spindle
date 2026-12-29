@@ -76,7 +76,7 @@ current song's album art, and the stack on the right shows the last four songs p
 - **Menu bar only.** No Dock icon. The menu is just the current song, **Settings…** (⌘,) and
   Quit (plus a link to open your music app, or the permission setting, when needed).
   Settings has a search field and a sidebar of sections under a banner of your current
-  scene and song: Scene (picked from thumbnails), Music App (Kaset, Apple Music, Spotify,
+  scene and song: Scene (the Listening Room, with a small picture of each of its three looks below it, the Night Train, or your own wallpaper), Music App (Kaset, Apple Music, Spotify,
   Automatic or Browser), Now Playing (song card, card pile, recent sleeves), Lyrics, Desktop (hiding icons), Displays, Menu Bar
   (which options also show in the menu as one-click shortcuts) and General (Open at Login).
   Choices are remembered.

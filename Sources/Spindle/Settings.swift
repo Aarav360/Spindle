@@ -56,6 +56,9 @@ enum SceneChoice: String, CaseIterable {
         case .nightTrain: return "Night Train"
         }
     }
+
+    /// The Listening Room's three looks, which Settings offers together as one scene.
+    static let roomLooks: [SceneChoice] = [.listeningRoom, .lateNight, .closeUp]
 }
 
 /// Settings that can also be shown as shortcuts in the menu bar menu.
@@ -112,7 +115,16 @@ final class Settings {
 
     var scene: SceneChoice {
         get { defaults.string(forKey: "scene").flatMap(SceneChoice.init(rawValue:)) ?? .listeningRoom }
-        set { defaults.set(newValue.rawValue, forKey: "scene") }
+        set {
+            defaults.set(newValue.rawValue, forKey: "scene")
+            if SceneChoice.roomLooks.contains(newValue) { defaults.set(newValue.rawValue, forKey: "roomLook") }
+        }
+    }
+
+    /// The look the Listening Room last had, so coming back from another scene brings it back.
+    var roomLook: SceneChoice {
+        if SceneChoice.roomLooks.contains(scene) { return scene }
+        return defaults.string(forKey: "roomLook").flatMap(SceneChoice.init(rawValue:)) ?? .listeningRoom
     }
 
     /// Off: just the turntable, on the user's own wallpaper.
