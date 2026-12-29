@@ -139,3 +139,46 @@ import Testing
         #expect(r.position == 10 && r.velocity == 0)
     }
 }
+
+@Suite struct CurtainSweepTests {
+    /// Runs the sweep at 60 ticks a second until it arrives; where it went, and how fast.
+    func run(from start: Double, to target: Double, velocity: Double = 0, ticks: Int = 600) -> [(p: Double, v: Double)] {
+        var p = start, v = velocity, path = [(p: start, v: velocity)]
+        for _ in 0..<ticks where p != target || v != 0 {
+            (p, v) = CurtainSweep.step(position: p, velocity: v, target: target, dt: 1.0 / 60)
+            path.append((p, v))
+        }
+        return path
+    }
+
+    @Test func closesInAboutTwoAndAHalfSecondsAndOpensQuicker() {
+        let close = run(from: 0, to: 1), open = run(from: 1, to: 0)
+        #expect(close.last!.p == 1 && open.last!.p == 0)
+        let a = Double(close.count) / 60, b = Double(open.count) / 60
+        #expect((2.2...2.9).contains(a), "closing takes \(a) s")
+        #expect((1.8...2.4).contains(b) && b < a, "opening takes \(b) s")
+    }
+
+    @Test(arguments: [0.05, 0.3, 0.6, 0.95])
+    func turnsRoundPartWayWithoutAJump(at: Double) {
+        for (from, to) in [(0.0, 1.0), (1.0, 0.0)] {
+            let out = run(from: from, to: to)
+            let i = out.firstIndex { abs($0.p - from) >= at }!
+            let back = run(from: out[i].p, to: from, velocity: out[i].v)
+            #expect(back.last!.p == from)
+            for (x, y) in zip(back, back.dropFirst()) {
+                #expect(abs(y.p - x.p) <= 0.62 / 60 + 1e-9)       // no jump
+                #expect((0...1).contains(y.p))
+            }
+            // It runs on for a moment, then comes back: no longer than a whole sweep that way.
+            #expect(back.count < run(from: to, to: from).count + 20)
+        }
+    }
+
+    @Test func staysPutOnTarget() {
+        for t in [0.0, 1.0] {
+            let s = CurtainSweep.step(position: t, velocity: 0, target: t, dt: 1.0 / 60)
+            #expect(s.position == t && s.velocity == 0)
+        }
+    }
+}

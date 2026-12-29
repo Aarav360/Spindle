@@ -46,12 +46,14 @@ enum SceneChoice: String, CaseIterable {
     case listeningRoom = "listening-room"
     case lateNight = "late-night"
     case closeUp = "close-up"
+    case nightTrain = "night-train"
 
     var title: String {
         switch self {
         case .listeningRoom: return "Listening Room"
         case .lateNight: return "Late Night"
         case .closeUp: return "Close-Up"
+        case .nightTrain: return "Night Train"
         }
     }
 }
@@ -122,6 +124,12 @@ final class Settings {
     var showSongCard: Bool {
         get { defaults.object(forKey: "showSongCard") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "showSongCard") }
+    }
+
+    /// Scenes with curtains (the Night Train) draw them closed while the music is paused.
+    var closeCurtains: Bool {
+        get { defaults.object(forKey: "closeCurtains") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "closeCurtains") }
     }
 
     /// Cover the desktop icons and widgets with the scene. Only hides them from view:

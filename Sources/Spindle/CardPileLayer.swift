@@ -22,7 +22,7 @@ final class CardPileLayer {
     private let shadowImage: CGImage?
 
     /// A card's picture, in pixels.
-    private static let texture = CGSize(width: 300, height: 190)
+    private let texture: CGSize
     /// The soft edge round a shadow, in texture pixels.
     private static let shadowMargin: CGFloat = 18
     private static let restShadow: Float = 0.32
@@ -33,9 +33,10 @@ final class CardPileLayer {
         self.pile = pile
         self.assets = assets
         camera = SceneCamera(pile.camera, image: assets.layout.size)
+        texture = CGSize(width: 300, height: (300 * pile.cardSize.height / pile.cardSize.width).rounded())
         layer.anchorPoint = .zero
         layer.frame = CGRect(origin: .zero, size: assets.layout.size)
-        shadowImage = Self.makeShadow()
+        shadowImage = Self.makeShadow(for: texture)
     }
 
     /// Shows `cards`, bottom first. With `toss`, a card new since last time flies in from the
@@ -82,10 +83,10 @@ final class CardPileLayer {
         let rest = pile.pose(of: card)
         let lit = cardImage(card) { [self] u, v in light(at: rest.point(u, v, size: pile.cardSize)) }
         let shadow = CALayer()
-        Self.prepare(shadow, size: Self.shadowSize)
+        Self.prepare(shadow, size: shadowSize)
         shadow.contents = shadowImage
         let face = CALayer()
-        Self.prepare(face, size: Self.texture)
+        Self.prepare(face, size: texture)
         face.contents = lit
         layer.addSublayer(shadow)
         layer.addSublayer(face)
@@ -180,7 +181,9 @@ final class CardPileLayer {
 
     // MARK: - Placing pictures in the scene
 
-    private static var shadowSize: CGSize {
+    private var shadowSize: CGSize { Self.shadowSize(for: texture) }
+
+    private static func shadowSize(for texture: CGSize) -> CGSize {
         CGSize(width: texture.width + 2 * shadowMargin, height: texture.height + 2 * shadowMargin)
     }
 
@@ -202,20 +205,20 @@ final class CardPileLayer {
     }
 
     private func transform(for pose: CardPose) -> CATransform3D? {
-        transform(Self.texture, onto: pose.corners(size: pile.cardSize))
+        transform(texture, onto: pose.corners(size: pile.cardSize))
     }
 
     /// The card's shadow on the console, thrown down and away from the lamp, which is up
     /// and behind to the right; a little to the left and in front even when lying flat.
     private func shadowTransform(for pose: CardPose) -> CATransform3D? {
-        let grow = Double(Self.shadowSize.width / Self.texture.width)
+        let grow = Double(shadowSize.width / texture.width)
         let size = CGSize(width: pile.cardSize.width * grow,
-                          height: pile.cardSize.height * Double(Self.shadowSize.height / Self.texture.height))
+                          height: pile.cardSize.height * Double(shadowSize.height / texture.height))
         let corners = pose.corners(size: size).map { c -> SIMD3<Double> in
             let h = max(c.z - pile.tableZ, 0)
             return SIMD3(c.x - 0.0015 - 0.35 * h, c.y - 0.002 - 0.4 * h, pile.tableZ)
         }
-        return transform(Self.shadowSize, onto: corners)
+        return transform(shadowSize, onto: corners)
     }
 
     // MARK: - Pictures
@@ -223,7 +226,7 @@ final class CardPileLayer {
     /// The song printed on card stock, coloured texel by texel by `light(u, v)`: `u` from the
     /// left edge (-½) to the right (½), `v` from the bottom (-½) to the top (½).
     private func cardImage(_ card: PileCard, light: (Double, Double) -> SIMD3<Float>) -> CGImage? {
-        let w = Int(Self.texture.width), h = Int(Self.texture.height)
+        let w = Int(texture.width), h = Int(texture.height)
         var px = [UInt8](repeating: 255, count: w * h * 4)
         for j in 0..<h {
             let v = 0.5 - (Double(j) + 0.5) / Double(h)
@@ -235,14 +238,25 @@ final class CardPileLayer {
                 px[k + 2] = UInt8(min(max(c.z, 0), 255))
             }
         }
-        let ink = TextArt.card(title: card.title, artist: card.artist, size: Self.texture)
+        let ink = TextArt.card(title: card.title, artist: card.artist, size: texture,
+                               style: assets.layout.cardStyle ?? .plain)
         return px.withUnsafeMutableBytes { buf -> CGImage? in
             guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
             if let ink {
                 ctx.setBlendMode(.multiply)   // dark ink printed on the lit card
-                ctx.draw(ink, in: CGRect(origin: .zero, size: Self.texture))
+                ctx.draw(ink, in: CGRect(origin: .zero, size: texture))
+            }
+            if let outline = assets.layout.cardOutline, outline.count > 2 {
+                // Cut the picture to the card's shape: clear everything between the edge and the outline.
+                let cut = CGMutablePath()
+                cut.addRect(CGRect(origin: .zero, size: texture))
+                cut.addLines(between: outline.map { CGPoint(x: $0[0] * texture.width, y: $0[1] * texture.height) })
+                cut.closeSubpath()
+                ctx.setBlendMode(.clear)
+                ctx.addPath(cut)
+                ctx.fillPath(using: .evenOdd)
             }
             return ctx.makeImage()
         }
@@ -267,8 +281,8 @@ final class CardPileLayer {
     }
 
     /// A soft dark rectangle: the card's shadow, a little blurred at the edges.
-    private static func makeShadow() -> CGImage? {
-        let size = shadowSize
+    private static func makeShadow(for texture: CGSize) -> CGImage? {
+        let size = shadowSize(for: texture)
         let w = Int(size.width), h = Int(size.height)
         let m = Double(shadowMargin)
         var px = [UInt8](repeating: 0, count: w * h * 4)

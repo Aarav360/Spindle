@@ -34,6 +34,49 @@ public struct SceneLayout: Codable, Sendable, Equatable {
         public var endAngle: Double
     }
 
+    /// What the song card is made to look like.
+    public enum CardStyle: String, Codable, Sendable {
+        case plain
+        /// A train ticket, with a stub on the right that tears off.
+        case ticket
+    }
+
+    /// A window with the view going by outside: a still picture, and strips sliding past in front
+    /// of it, each joined end to end. Lengths are in the view's own pixels, origin bottom left.
+    public struct Scenery: Codable, Sendable, Equatable {
+        public struct Strip: Codable, Sendable, Equatable {
+            public var image: String
+            /// The strip's bottom edge.
+            public var y: Double
+            /// How long the strip is before it starts again, and how tall.
+            public var width: Double
+            public var height: Double
+            /// How far it moves to the left in a second.
+            public var speed: Double
+        }
+        /// The view's top-left, top-right, bottom-right and bottom-left corners.
+        public var corners: [[Double]]
+        /// The part of the view seen through the window.
+        public var mask: String
+        /// Pixels: x, y, width, height, origin top left.
+        public var maskRect: [Int]
+        public var size: [Double]
+        public var still: String
+        /// Far to near.
+        public var strips: [Strip]
+    }
+
+    /// Curtains over the window, as pictures laid over the plate and the view. Drawn back, they
+    /// are part of the plate.
+    public struct Curtains: Codable, Sendable, Equatable {
+        /// Pixels: x, y, width, height, origin top left. Every picture fills this rectangle.
+        public var rect: [Int]
+        /// Drawing closed, evenly spaced; the last is fully closed. Small, for while they move.
+        public var frames: [String]
+        /// Fully closed, at full size.
+        public var closed: String
+    }
+
     public var version: Int
     public var image: [Int]
     public var plate: String
@@ -46,11 +89,19 @@ public struct SceneLayout: Codable, Sendable, Equatable {
     public var placeholderCovers: [String: String]
     /// The card the song title is printed on; `nil` if the scene has none or it is out of shot.
     public var card: Sleeve?
+    /// How the card is printed; `nil` is `.plain`.
+    public var cardStyle: CardStyle?
+    /// The card's shape, as points from 0 to 1 with the origin at its bottom left; `nil`: a rectangle.
+    public var cardOutline: [[Double]]?
     /// Where lyrics are painted on the wall: top-left, top-right, bottom-right, bottom-left.
     public var wall: [[Double]]?
     /// Wallpaper mode: the plate covers only this rectangle (pixels, origin top left) and is
     /// transparent, so the user's wallpaper shows around it. `nil`: the plate fills the image.
     public var plateRect: [Int]?
+    /// A window with a moving view; `nil` if the scene has none.
+    public var scenery: Scenery?
+    /// Curtains that close when the music pauses; `nil` if the scene has none.
+    public var curtains: Curtains?
     /// Where past song cards are tossed; `nil` if the scene has no card.
     public var pile: Pile?
 
@@ -199,5 +250,40 @@ public enum ArmChase {
         let p = position + direction * move
         if abs(target - p) <= lock { return (target, 0) }
         return (p, direction * next)
+    }
+}
+
+/// How the curtains move toward open (0) or closed (1), one tick at a time. They are heavy: they
+/// gather speed, slow to a stop as they arrive, and sent back part way they slow down first and
+/// then turn round, without a jump. Speeds are in sweeps per second.
+public enum CurtainSweep {
+    struct Pace { let topSpeed, acceleration, braking: Double }
+    /// A full sweep takes about two and a half seconds to close and a little less to open.
+    static let closing = Pace(topSpeed: 0.52, acceleration: 1.3, braking: 0.65)
+    static let opening = Pace(topSpeed: 0.62, acceleration: 1.7, braking: 0.85)
+    /// How hard they stop when sent back the other way.
+    static let turning = 3.0
+    static let lock = 0.002
+
+    public static func step(position: Double, velocity: Double, target: Double, dt: Double) -> (position: Double, velocity: Double) {
+        let gap = target - position
+        let direction: Double = gap >= 0 ? 1 : -1
+        let pace = target > 0.5 ? closing : opening
+        let speed = velocity * direction   // toward the target; negative while still going the wrong way
+        guard dt > 0 else { return (position, velocity) }
+        if speed < 0 {
+            let slowed = min(speed + turning * dt, 0)
+            let p = position + direction * slowed * dt
+            // Drawn right back or shut, they can go no further.
+            if p <= 0 || p >= 1 { return (min(max(p, 0), 1), 0) }
+            return (p, direction * slowed)
+        }
+        if abs(gap) <= lock { return (target, 0) }
+        // The fastest they can go and still stop in the distance left, but never quite still.
+        let wanted = min(pace.topSpeed, max((2 * pace.braking * abs(gap)).squareRoot(), 0.03))
+        let next = min(speed + pace.acceleration * dt, wanted)
+        let move = min(next * dt, abs(gap))
+        let p = position + direction * move
+        return abs(target - p) <= lock ? (target, 0) : (p, direction * next)
     }
 }

@@ -108,7 +108,8 @@ enum TextArt {
 
     /// The printed song card: title and artist in dark ink on white (the card's own colour
     /// comes from the render underneath, through the multiply).
-    static func card(title: String, artist: String, size: CGSize) -> CGImage? {
+    static func card(title: String, artist: String, size: CGSize, style: SceneLayout.CardStyle = .plain) -> CGImage? {
+        if style == .ticket { return ticket(title: title, artist: artist, size: size) }
         let ink = NSColor(srgbRed: 0.17, green: 0.12, blue: 0.09, alpha: 1)
         let faint = NSColor(srgbRed: 0.45, green: 0.36, blue: 0.29, alpha: 1)
         let u = size.height / 100
@@ -136,6 +137,86 @@ enum TextArt {
             }
         }
         return image(s, size: size, inset: 10 * u, background: CGColor(gray: 1, alpha: 1))
+    }
+
+    /// The song card as a train ticket: the song on the main part, and a stub on the right
+    /// past a row of perforations. Each song gets its own ticket number.
+    static func ticket(title: String, artist: String, size: CGSize) -> CGImage? {
+        let ink = NSColor(srgbRed: 0.15, green: 0.12, blue: 0.13, alpha: 1)
+        let red = NSColor(srgbRed: 0.62, green: 0.16, blue: 0.12, alpha: 1)
+        let w = Int(size.width), h = Int(size.height)
+        guard w > 0, h > 0, let ctx = CGContext(
+            data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fill(CGRect(origin: .zero, size: size))
+
+        let u = size.height / 100
+        let tear = size.width * ticketStub
+        let main = CGRect(x: 0, y: 0, width: tear, height: size.height)
+        let stub = CGRect(x: tear, y: 0, width: size.width - tear, height: size.height)
+        ctx.setStrokeColor(red.cgColor)
+        ctx.setLineWidth(1.1 * u)
+        ctx.addPath(CGPath(roundedRect: main.insetBy(dx: 7 * u, dy: 7 * u), cornerWidth: 5 * u, cornerHeight: 5 * u, transform: nil))
+        ctx.strokePath()
+        ctx.setStrokeColor(red.withAlphaComponent(0.7).cgColor)
+        ctx.setLineCap(.round)
+        ctx.setLineWidth(1.6 * u)
+        ctx.setLineDash(phase: 0, lengths: [0.01, 4.6 * u])
+        ctx.move(to: CGPoint(x: tear, y: 8 * u))
+        ctx.addLine(to: CGPoint(x: tear, y: 92 * u))
+        ctx.strokePath()
+
+        // The stub, printed sideways. Blank tickets have no number.
+        let side = NSMutableAttributedString(string: "NIGHT TRAIN", attributes: [
+            .font: NSFont.systemFont(ofSize: 9 * u, weight: .bold), .kern: 1.4 * u,
+            .foregroundColor: red, .paragraphStyle: paragraph(.center)])
+        if !title.isEmpty {
+            side.append(NSAttributedString(string: "\nNo. " + String(format: "%05d", ticketNumber(title: title, artist: artist)), attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 9 * u, weight: .medium),
+                .foregroundColor: ink, .paragraphStyle: paragraph(.center)]))
+        }
+        if let picture = image(side, size: CGSize(width: stub.height, height: stub.width), inset: 3 * u, background: nil) {
+            ctx.saveGState()
+            ctx.translateBy(x: stub.midX, y: stub.midY)
+            ctx.rotate(by: .pi / 2)
+            ctx.draw(picture, in: CGRect(x: -stub.height / 2, y: -stub.width / 2, width: stub.height, height: stub.width))
+            ctx.restoreGState()
+        }
+
+        if !title.isEmpty {
+            let s = NSMutableAttributedString(string: "NOW PLAYING\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 8 * u, weight: .bold), .kern: 1.8 * u,
+                .foregroundColor: red, .paragraphStyle: paragraph(.center)])
+            s.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 3 * u)]))
+            let width = main.width - 28 * u
+            let titleSize = fittingSize(title, width: width, lines: 2, largest: 18 * u, smallest: 8 * u) {
+                serif($0, weight: .bold)
+            }
+            s.append(NSAttributedString(string: title, attributes: [
+                .font: serif(titleSize, weight: .bold), .foregroundColor: ink, .paragraphStyle: paragraph(.center)]))
+            if !artist.isEmpty {
+                let artistSize = fittingSize(artist, width: width, lines: 1, largest: 12 * u, smallest: 7 * u) {
+                    serif($0, italic: true)
+                }
+                s.append(NSAttributedString(string: "\n" + artist, attributes: [
+                    .font: serif(artistSize, italic: true), .foregroundColor: ink.withAlphaComponent(0.8),
+                    .paragraphStyle: paragraph(.center)]))
+            }
+            if let picture = image(s, size: main.size, inset: 13 * u, background: nil) { ctx.draw(picture, in: main) }
+        }
+        return ctx.makeImage()
+    }
+
+    /// Where the stub starts, across the ticket: `TICKET_STUB` in `art/scene/build_scene.py`.
+    private static let ticketStub: CGFloat = 0.76
+
+    /// The same number for the same song every time (Swift's own hashes change every launch).
+    private static func ticketNumber(title: String, artist: String) -> Int {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325   // FNV-1a
+        for byte in (title + "\u{1}" + artist).utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        return Int(hash % 100_000)
     }
 
     /// A shadow or glow drawn with text.

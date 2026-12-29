@@ -160,7 +160,7 @@ final class SceneAssets {
         return img
     }
 
-    static func image(_ url: URL, decodeNow: Bool = true, cache: Bool = true) -> CGImage? {
+    nonisolated static func image(_ url: URL, decodeNow: Bool = true, cache: Bool = true) -> CGImage? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: decodeNow,
                                                         kCGImageSourceShouldCache: cache] as CFDictionary)

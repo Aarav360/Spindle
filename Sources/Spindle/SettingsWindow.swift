@@ -122,7 +122,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// Extra words the search matches.
     var keywords: [String] {
         switch self {
-        case .scene: return ["room", "late night", "close-up", "wallpaper", "background"]
+        case .scene: return ["room", "late night", "close-up", "night train", "curtains", "wallpaper", "background"]
         case .music: return ["kaset", "youtube", "apple music", "spotify", "player", "source", "app"]
         case .nowPlaying: return ["song", "card", "pile", "sleeves", "recently played"]
         case .lyrics: return ["lyrics", "subtitles", "wall", "font", "size", "colour", "color", "shadow", "glow",
@@ -191,6 +191,7 @@ final class SettingsModel {
     @ObservationIgnored private var styleTimer: Timer?
     @ObservationIgnored private var styleSent = 0.0
     var songCard: Bool { didSet { settings.showSongCard = songCard; changed() } }
+    var closeCurtains: Bool { didSet { settings.closeCurtains = closeCurtains; changed() } }
     var musicSource: MusicSource { didSet { settings.musicSource = musicSource; changed() } }
     /// Each app's own icon, for the ones installed.
     let appIcons: [MusicApp: NSImage]
@@ -212,6 +213,7 @@ final class SettingsModel {
         paused = settings.pausedLyrics
         wallStyle = settings.wallLyricStyle
         songCard = settings.showSongCard
+        closeCurtains = settings.closeCurtains
         musicSource = settings.musicSource
         var icons: [MusicApp: NSImage] = [:]
         for app in MusicApp.allCases {
@@ -301,6 +303,7 @@ struct SettingsView: View {
         ("listening-room", "Listening Room", "Evening, lamp and candle light"),
         ("late-night", "Late Night", "Just the lamp and candles"),
         ("close-up", "Close-Up", "In on the turntable and the card"),
+        ("night-train", "Night Train", "A sleeper cabin, mountains going by"),
         ("turntable-only", "On My Wallpaper", "Just the turntable, on your own wallpaper"),
     ]
 
@@ -379,13 +382,25 @@ struct SettingsView: View {
     // MARK: - Pages
 
     private var scenePage: some View {
-        Card(title: "Choose a scene", footer: "The scene fills your desktop behind every window. It switches as soon as you pick one.") {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
-                ForEach(Self.scenes, id: \.folder) { scene in
-                    sceneCard(scene.folder, scene.title, scene.detail)
+        VStack(spacing: 22) {
+            Card(title: "Choose a scene", footer: "The scene fills your desktop behind every window. It switches as soon as you pick one.") {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
+                    ForEach(Self.scenes, id: \.folder) { scene in
+                        sceneCard(scene.folder, scene.title, scene.detail)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Card(title: "Night Train") {
+                Row(symbol: "curtains.closed", tint: .indigo, title: "Close the curtains when paused",
+                    detail: "They open again when the music plays. Turn this off to keep the view.") {
+                    Toggle("", isOn: $model.closeCurtains).labelsHidden().toggleStyle(.switch)
+                }
+                .disabled(model.sceneFolder != "night-train")
+                if model.sceneFolder != "night-train" {
+                    Note("Only the Night Train has curtains.")
                 }
             }
-            .padding(.vertical, 4)
         }
     }
 

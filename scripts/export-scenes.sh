@@ -1,11 +1,13 @@
 #!/bin/zsh
 # Exports every scene the app uses into App/Scenes, from art/scene/build_scene.py.
-# About 1.5 hours on an M-series GPU, most of it the 228 tonearm frames per scene.
+# Most of the work is the 228 tonearm frames per scene, which three Blender runs share: about
+# three minutes a scene on an M5 Pro. The Night Train's curtains take about five more.
 # Usage: scripts/export-scenes.sh [scene ...]   (only the arm: add --arm-only to the Blender run)
 #
 #   listening-room   the room, evening (the default)
 #   late-night       the same room lit only by the lamp and candles
 #   close-up         closer in on the turntable and the song card
+#   night-train      a sleeper compartment at night
 #   turntable-only   just the turntable, transparent, for "on my wallpaper"
 #                    (shares the listening room's camera and tonearm frames)
 #
@@ -16,7 +18,22 @@ B=/Applications/Blender.app/Contents/MacOS/Blender
 LOGS="${TMPDIR:-/tmp}/turntable-export"
 mkdir -p "$LOGS"
 scenes=("$@")
-(( ${#scenes} )) || scenes=(listening-room late-night close-up turntable-only)
+(( ${#scenes} )) || scenes=(listening-room late-night close-up night-train turntable-only)
+
+PARTS=3   # Blender runs sharing the tonearm (or curtain) frames of a scene
+arm() { parts arm "$@"; }
+curtains() { parts curtain "$@"; }
+parts() {  # arm|curtain, scene, blender args...: renders the frames, which run() then keeps
+  local what=$1 name=$2 i pids=(); shift 2
+  echo "== $name $what frames, $PARTS at a time ($(date +%T))"
+  for (( i = 0; i < PARTS; i++ )); do
+    "$B" -b --factory-startup --python art/scene/build_scene.py -- \
+        --out /dev/null --res 3024x1964 --resume --export "App/Scenes/$name" --$what-part $i/$PARTS "$@" \
+        > "$LOGS/$name-$what-$i.log" 2>&1 &
+    pids+=($!)
+  done
+  for i in $pids; do wait $i || { echo "$what frames failed: see $LOGS/$name-$what-*.log"; return 1; }; done
+}
 
 run() {  # scene, blender args...
   local name=$1; shift
@@ -32,12 +49,19 @@ heic() {  # the room plates are opaque: HEIC is a tenth the size of PNG
   rm "App/Scenes/$1/plate.png"
 }
 
+curtains_heic() {  # HEIC keeps the see-through parts and is far smaller
+  print -N App/Scenes/$1/curtains/*.png | xargs -0 -n 1 -P 6 zsh -c \
+      'sips -s format heic -s formatOptions 80 "$1" --out "${1%.png}.heic" >/dev/null && rm "$1"' _
+}
+
 for s in $scenes; do
   rm -rf "App/Scenes/$s"
   case $s in
-    listening-room) run $s --framing wide --mood evening && heic $s ;;
-    late-night)     run $s --framing wide --mood late && heic $s ;;
-    close-up)       run $s --framing close --mood evening && heic $s ;;
+    listening-room) arm $s --framing wide --mood evening && run $s --framing wide --mood evening && heic $s ;;
+    late-night)     arm $s --framing wide --mood late && run $s --framing wide --mood late && heic $s ;;
+    close-up)       arm $s --framing close --mood evening && run $s --framing close --mood evening && heic $s ;;
+    night-train)    arm $s --place train --framing wide && curtains $s --place train --framing wide \
+                      && run $s --place train --framing wide && heic $s && curtains_heic $s ;;
     turntable-only)
       [[ -d App/Scenes/listening-room/arm ]] || { echo "export listening-room first"; exit 1; }
       mkdir -p "App/Scenes/$s" && cp -R App/Scenes/listening-room/arm "App/Scenes/$s/arm"   # so --resume skips them

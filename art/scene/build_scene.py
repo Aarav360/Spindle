@@ -1,4 +1,7 @@
-"""Builds the Listening Room scene from scratch and renders one framing.
+"""Builds a scene from scratch and renders one framing.
+
+The turntable, sleeves, song card and export are shared; what is around them comes from
+`listening_room.py` or `night_train.py`, picked with --place.
 
 Everything is made from primitives and procedural materials, plus a few CC0 Poly Haven
 wood and plaster scans from art/textures. Sleeve covers and prints are generated here.
@@ -6,7 +9,7 @@ wood and plaster scans from art/textures. Sleeve covers and prints are generated
 Run with Blender (no window):
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
       --python art/scene/build_scene.py -- --framing wide --out /path/out.png \
-      [--res 1280x800] [--samples 96] [--mood evening|day] [--save scene.blend]
+      [--res 1280x800] [--samples 96] [--place room|train] [--mood evening|late|day] [--save scene.blend]
 
 Units are metres. Z is up; the camera looks toward +Y at the back wall.
 """
@@ -23,12 +26,13 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
+ap.add_argument("--place", choices=["room", "train"], default="room")
 ap.add_argument("--framing", choices=["wide", "mid", "close"], default="wide")
 ap.add_argument("--out", required=True)
 ap.add_argument("--res", default="1280x800")
 ap.add_argument("--samples", type=int, default=96)
 ap.add_argument("--save", default=None)
-ap.add_argument("--mood", choices=["evening", "late", "day"], default="evening")
+ap.add_argument("--mood", choices=["evening", "late", "day"], default="evening", help="the room's light; the train is always at night")
 ap.add_argument("--turntable-only", action="store_true",
                 help="with --export: just the turntable on a transparent background, for wallpaper mode")
 ap.add_argument("--export", default=None, metavar="DIR",
@@ -38,8 +42,14 @@ ap.add_argument("--pile-only", action="store_true",
                 help="with --export: only render the card pile's light and add it to the scene.json already in DIR")
 ap.add_argument("--arm-only", action="store_true",
                 help="with --export: only render the tonearm frames and replace them in the scene.json already in DIR")
+ap.add_argument("--arm-part", default=None, metavar="I/N",
+                help="with --export: only render every Nth tonearm frame, starting at I (0 to N-1), so N runs can share the "
+                     "work; a full export with --resume afterwards picks the frames up")
 ap.add_argument("--arm-step", type=float, default=0.2,
                 help="degrees between tonearm frames (fine steps keep the arm's movement smooth and sharp)")
+ap.add_argument("--curtains", type=float, default=0.0, help="the train's curtains: 0 drawn back, 1 closed")
+ap.add_argument("--curtain-part", default=None, metavar="I/N",
+                help="with --export: only render every Nth curtain frame, starting at I, like --arm-part")
 ap.add_argument("--sleeves", choices=["art", "white"], default="art",
                 help="art: placeholder covers for previews; white: blank fronts for the app's plate")
 args = ap.parse_args(argv)
@@ -60,6 +70,34 @@ MOODS = {
                  pendant=0, sunbeam=0, shelf_glow=1.5),
 }
 MOOD = MOODS[args.mood]
+
+# What differs between places. Positions are metres on the table; see the comments where each is used.
+PLACES = {
+    "room": dict(
+        file="listening_room.py", card_style="plain", card_size=(0.150, 0.095), card_at=(0.335, -0.125),
+        wall_text=((-0.34, 0.995), (0.24, 0.995), (0.24, 0.795), (-0.34, 0.795)),
+        light_area=(0.40, -0.215, 0.90, -0.035),   # right of the stand, clear of the lamp
+        pile_area=(0.44, -0.212, 0.88, -0.04),     # not behind the card in the stand
+        pile_spot=(0.56, -0.13),
+        framings={
+            # name: (camera location, look-at target, focal length mm, f-stop or None)
+            "wide": ((0.0, -1.60, 1.18), (0.0, 0.03, 0.92), 35, None),
+            "mid": ((0.05, -1.30, 1.22), (0.0, 0.0, 0.70), 40, 4.0),
+            "close": ((0.04, -0.98, 1.06), (0.0, 0.02, 0.76), 40, 5.6),
+        }),
+    "train": dict(
+        file="night_train.py", card_style="ticket", card_size=(0.168, 0.088), card_at=(0.335, -0.125),
+        wall_text=((-0.31, 0.952), (0.21, 0.952), (0.21, 0.772), (-0.31, 0.772)),
+        light_area=(0.40, -0.215, 0.90, -0.035),
+        pile_area=(0.44, -0.212, 0.84, -0.04),
+        pile_spot=(0.56, -0.13),
+        framings={"wide": ((0.0, -1.78, 1.20), (0.0, 0.03, 0.991), 35, None)}),
+}
+PLACE = PLACES[args.place]
+if args.framing not in PLACE["framings"]:
+    ap.error(f"{args.place} has no {args.framing} framing")
+if args.place == "train":
+    MOOD = dict(world=0.02, exposure=-0.15)
 
 # ---------------------------------------------------------------- helpers
 
@@ -266,6 +304,40 @@ def look_at(obj, target):
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
+import bmesh
+
+
+def lathe(name, profile, loc, mat, steps=64, thickness=0.0):
+    """A turned shape from (radius, height) points."""
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    vs = [bm.verts.new((r, 0, z)) for r, z in profile]
+    es = [bm.edges.new((vs[k], vs[k + 1])) for k in range(len(vs) - 1)]
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1), angle=math.radians(360), steps=steps, use_merge=True)
+    bm.to_mesh(mesh)
+    bm.free()
+    o = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    if thickness:
+        o.modifiers.new("wall", "SOLIDIFY").thickness = thickness
+    return finish(o, mat, smooth=True)
+
+
+def cloth(name, c):
+    m, nt, b = new_material(name)
+    set_input(b, "Base Color", (*c, 1))
+    set_input(b, "Roughness", 0.75)
+    set_input(b, ["Sheen Weight", "Sheen"], 0.3)
+    weave = nt.nodes.new("ShaderNodeTexNoise")
+    weave.inputs["Scale"].default_value = 900.0
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.08
+    nt.links.new(weave.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
 # ---------------------------------------------------------------- materials
 
 walnut = mat_scanned("walnut", "american_walnut_veneer", 1.0, tint=((0.040, 0.018, 0.008), (0.34, 0.17, 0.08)), rough_mul=0.9, coat=0.2) or mat_wood("walnut", light=(0.17, 0.085, 0.04), dark=(0.085, 0.04, 0.018), scale=20)
@@ -278,32 +350,16 @@ vinyl = mat_plain("vinyl", (0.01, 0.01, 0.01), rough=0.18, coat=0.4)
 label_mat = mat_plain("label", (0.55, 0.08, 0.06) if args.sleeves == "art" else (0.80, 0.80, 0.80), rough=0.6)
 brass = mat_plain("brass", (0.78, 0.58, 0.30), rough=0.3, metal=1.0)
 ceramic = mat_plain("ceramic", (0.80, 0.74, 0.64), rough=0.35)
-shade_mat = mat_glow("lampshade", (1.0, 0.62, 0.32), MOOD["shade"])
-set_input(shade_mat.node_tree.nodes["Principled BSDF"], "Base Color", (0.85, 0.68, 0.48, 1))   # warm linen
 frame_mat = mat_plain("frame", (0.05, 0.04, 0.035), rough=0.5)
 stem_mat = mat_plain("dried stems", (0.42, 0.31, 0.18), rough=0.8)
 sleeve_colors = [(0.70, 0.18, 0.10), (0.10, 0.25, 0.45), (0.85, 0.70, 0.30), (0.15, 0.40, 0.30), (0.80, 0.78, 0.72)]
 sleeve_mats = [mat_plain(f"sleeve {i}", c, rough=0.6) for i, c in enumerate(sleeve_colors)]
 print_mat = mat_plain("print", (0.75, 0.36, 0.16), rough=0.8)
 
-# ---------------------------------------------------------------- room
-
-floor = box("floor", (8, 8, 0.02), (0, 0, -0.01), oak_floor, bevel=0)
-wall = box("back wall", (8, 0.1, 4), (0, 0.30, 2.0), plaster, bevel=0)
-skirting = box("skirting", (8, 0.02, 0.10), (0, 0.24, 0.05), mat_plain("skirting", (0.70, 0.66, 0.60), 0.6))
-
-# ---------------------------------------------------------------- console
+# ---------------------------------------------------------------- the surface everything stands on
 
 top_z = 0.62
 console_w, console_d = 1.80, 0.44
-box("console body", (console_w, console_d, top_z - 0.20), (0, 0.0, 0.20 + (top_z - 0.20) / 2), walnut, bevel=0.01)
-for x in (-0.84, 0.84):
-    for y in (-0.17, 0.17):
-        cylinder(f"leg {x} {y}", 0.018, 0.20, (x, y, 0.10), brass, verts=24)
-for x in (-0.45, 0.45):   # door seams
-    box(f"door seam {x}", (0.004, 0.002, 0.34), (x, -console_d / 2 - 0.001, 0.40), mat_plain("seam", (0.03, 0.02, 0.01), 0.8), bevel=0)
-for x in (-0.65, 0.0, 0.65):   # finger pulls
-    box(f"pull {x}", (0.10, 0.012, 0.012), (x, -console_d / 2 - 0.006, 0.54), brass, bevel=0.003)
 
 # ---------------------------------------------------------------- placing things so they touch
 
@@ -487,394 +543,57 @@ for i, (dx, lean_i, yaw, kind) in enumerate([(-0.034, LEAN, 0.0, "dots"), (-0.02
     o.rotation_euler.z = math.radians(yaw)
 
 # A cream card in a little walnut stand, in front of the stack. The app prints the song on it.
-CW, CH, CT = 0.150, 0.095, 0.0015
-card_at = Vector((0.335, -0.125, top_z))
+CW, CH, CT = *PLACE["card_size"], 0.0015
+card_at = Vector((*PLACE["card_at"], top_z))
 card_lean = math.radians(14)
 box("card stand", (0.075, 0.032, 0.016), card_at + Vector((0, 0, 0.008)), walnut, bevel=0.002)
-card = box("song card", (CW, CT, CH), (0, 0, 0), mat_plain("card stock", (0.88, 0.84, 0.74), rough=0.9), bevel=0.0004)
+card_stock = mat_plain("card stock", (0.88, 0.84, 0.74), rough=0.9)
+
+
+def ticket_outline(w_, h_, steps=10):
+    """A train ticket's outline: a round bite out of each corner, and one top and bottom
+    where the stub tears off. Points are (x, y) from 0 to 1, anticlockwise from the bottom left."""
+    bite, nick, stub = 0.10 * h_, 0.055 * h_, TICKET_STUB * w_
+    pts = []
+    for cx_, cy_, a0, a1, r_ in ((0, 0, 90, 0, bite), (stub, 0, 180, 0, nick), (w_, 0, 180, 90, bite),
+                                 (w_, h_, 270, 180, bite), (stub, h_, 360, 180, nick), (0, h_, 360, 270, bite)):
+        for k_ in range(steps + 1):
+            t_ = math.radians(a0 + (a1 - a0) * k_ / steps)
+            pts.append(((cx_ + r_ * math.cos(t_)) / w_, (cy_ + r_ * math.sin(t_)) / h_))
+    return pts
+
+
+TICKET_STUB = 0.76   # where the stub starts, across the ticket; `TextArt.ticket` prints to match
+card_outline = None
+if PLACE["card_style"] == "ticket":
+    card_outline = ticket_outline(CW, CH)
+    mesh = bpy.data.meshes.new("song card")
+    bm = bmesh.new()
+    rows = [[bm.verts.new(((x_ - 0.5) * CW, y_, (z_ - 0.5) * CH)) for x_, z_ in card_outline] for y_ in (-CT / 2, CT / 2)]
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[1][::-1])
+    for k in range(len(card_outline)):
+        j = (k + 1) % len(card_outline)
+        bm.faces.new((rows[0][j], rows[0][k], rows[1][k], rows[1][j]))
+    bm.to_mesh(mesh)
+    bm.free()
+    card = bpy.data.objects.new("song card", mesh)
+    bpy.context.collection.objects.link(card)
+    finish(card, card_stock)
+else:
+    card = box("song card", (CW, CT, CH), (0, 0, 0), card_stock, bevel=0.0004)
 card.rotation_euler = (-card_lean, 0, 0)
 card.location = card_at + Vector((0, CH / 2 * math.sin(card_lean), 0.010 + CH / 2 * math.cos(card_lean)))
 
 # Where lyrics are painted on the wall: above the turntable, below the shelf.
-WALL_TEXT = ((-0.34, 0.995), (0.24, 0.995), (0.24, 0.795), (-0.34, 0.795))   # (x, z): top-left, top-right, bottom-right, bottom-left
+WALL_TEXT = PLACE["wall_text"]   # (x, z): top-left, top-right, bottom-right, bottom-left
 
-# ---------------------------------------------------------------- lamp, vase, wall shelf
+# ---------------------------------------------------------------- the place around the turntable
 
-import bmesh
-
-
-def lathe(name, profile, loc, mat, steps=64, thickness=0.0):
-    """A turned shape from (radius, height) points."""
-    mesh = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    vs = [bm.verts.new((r, 0, z)) for r, z in profile]
-    es = [bm.edges.new((vs[k], vs[k + 1])) for k in range(len(vs) - 1)]
-    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1), angle=math.radians(360), steps=steps, use_merge=True)
-    bm.to_mesh(mesh)
-    bm.free()
-    o = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(o)
-    o.location = loc
-    if thickness:
-        o.modifiers.new("wall", "SOLIDIFY").thickness = thickness
-    return finish(o, mat, smooth=True)
-
-
-# A table lamp with a glazed ceramic gourd base and a pleated linen shade.
-lamp = Vector((0.70, 0.05, top_z))
-glaze, _, gb = new_material("lamp glaze")
-set_input(gb, "Base Color", (0.015, 0.060, 0.062, 1))   # deep teal glaze
-set_input(gb, "Roughness", 0.18)
-set_input(gb, ["Coat Weight", "Clearcoat"], 0.7)
-base_h = 0.23
-lathe("lamp base", [(0.0, 0.0), (0.050, 0.0), (0.058, 0.008), (0.076, 0.045), (0.084, 0.085), (0.080, 0.120),
-                    (0.064, 0.155), (0.042, 0.182), (0.030, 0.200), (0.028, 0.215), (0.034, 0.224), (0.026, base_h), (0.0, base_h)],
-      lamp, glaze)
-shade_bottom, shade_h, r_bot, r_top = 0.34, 0.17, 0.125, 0.085
-cylinder("lamp neck", 0.010, shade_bottom + 0.03 - base_h, lamp + Vector((0, 0, (base_h + shade_bottom + 0.03) / 2)), brass, verts=24)
-cylinder("socket", 0.016, 0.045, lamp + Vector((0, 0, shade_bottom + 0.04)), brass, verts=32, bevel=0.002)
-# Pleated shade: a cone whose radius zig-zags around, like knife pleats.
-pleats = 36
-mesh = bpy.data.meshes.new("lamp shade")
-bm = bmesh.new()
-rings = []
-for (z, r) in ((0.0, r_bot), (shade_h, r_top)):
-    ring = []
-    for k in range(pleats * 2):
-        a = k / (pleats * 2) * 2 * math.pi
-        rr = r * (1.045 if k % 2 else 0.985)
-        ring.append(bm.verts.new((rr * math.cos(a), rr * math.sin(a), z)))
-    rings.append(ring)
-n = pleats * 2
-for k in range(n):
-    bm.faces.new((rings[0][k], rings[0][(k + 1) % n], rings[1][(k + 1) % n], rings[1][k]))
-bm.to_mesh(mesh)
-bm.free()
-shade = bpy.data.objects.new("lamp shade", mesh)
-bpy.context.collection.objects.link(shade)
-shade.location = lamp + Vector((0, 0, shade_bottom))
-shade.modifiers.new("wall", "SOLIDIFY").thickness = 0.0015
-finish(shade, shade_mat)
-for (z, r) in ((shade_bottom, r_bot), (shade_bottom + shade_h, r_top)):   # bound edges
-    bpy.ops.mesh.primitive_torus_add(major_radius=r * 1.02, minor_radius=0.0025, major_segments=96, minor_segments=8,
-                                     location=lamp + Vector((0, 0, z)))
-    finish(bpy.context.object, mat_plain("shade binding", (0.80, 0.66, 0.46), 0.7), smooth=True)
-cylinder("harp rod", 0.003, shade_h + 0.02, lamp + Vector((0, 0, shade_bottom + (shade_h + 0.02) / 2 + 0.02)), brass, verts=12)
-bpy.ops.mesh.primitive_uv_sphere_add(radius=0.012, location=lamp + Vector((0, 0, shade_bottom + shade_h + 0.04)))
-finish(bpy.context.object, brass, smooth=True)
-bpy.ops.object.light_add(type="POINT", location=lamp + Vector((0, 0, shade_bottom + 0.08)))
-bulb = bpy.context.object
-bulb.data.energy = MOOD["bulb"]
-bulb.data.color = MOOD["bulb_color"]
-bulb.data.shadow_soft_size = 0.03
-
-# A turned terracotta bud vase with dried pampas plumes.
-import bmesh
-vase = Vector((-0.80, 0.08, top_z))
-profile = [(0.0, 0.0), (0.042, 0.0), (0.052, 0.008), (0.064, 0.04), (0.068, 0.08), (0.062, 0.13),
-           (0.045, 0.175), (0.026, 0.205), (0.020, 0.225), (0.022, 0.245), (0.027, 0.255)]
-mesh = bpy.data.meshes.new("vase")
-bm = bmesh.new()
-verts = [bm.verts.new((r, 0, z)) for r, z in profile]
-edges = [bm.edges.new((verts[i], verts[i + 1])) for i in range(len(verts) - 1)]
-bmesh.ops.spin(bm, geom=verts + edges, cent=(0, 0, 0), axis=(0, 0, 1), angle=math.radians(360), steps=64, use_merge=True)
-bm.to_mesh(mesh)
-bm.free()
-vase_obj = bpy.data.objects.new("vase", mesh)
-bpy.context.collection.objects.link(vase_obj)
-vase_obj.location = vase
-solid = vase_obj.modifiers.new("wall", "SOLIDIFY")
-solid.thickness = 0.004
-terracotta, tnt, tb = new_material("terracotta")
-set_input(tb, "Base Color", (0.42, 0.19, 0.11, 1))
-set_input(tb, "Roughness", 0.75)
-speck = tnt.nodes.new("ShaderNodeTexNoise")
-speck.inputs["Scale"].default_value = 180.0
-sbump = tnt.nodes.new("ShaderNodeBump")
-sbump.inputs["Strength"].default_value = 0.15
-tnt.links.new(speck.outputs["Fac"], sbump.inputs["Height"])
-tnt.links.new(sbump.outputs["Normal"], tb.inputs["Normal"])
-finish(vase_obj, terracotta, smooth=True)
-
-plume_mat, _, pb = new_material("pampas")
-set_input(pb, "Base Color", (0.78, 0.64, 0.45, 1))
-set_input(pb, "Roughness", 1.0)
-set_input(pb, ["Sheen Weight", "Sheen"], 1.0)
-neck = vase + Vector((0, 0, 0.24))
-for i, (tilt_x, tilt_y, length) in enumerate([(4, -8, 0.33), (-8, 12, 0.29), (10, 3, 0.37), (-3, -18, 0.26), (6, 22, 0.31)]):
-    d = Vector((math.sin(math.radians(tilt_y)), math.sin(math.radians(tilt_x)), 1)).normalized()
-    rot = d.to_track_quat("Z", "Y").to_euler()
-    cylinder(f"stem {i}", 0.0018, length, neck + d * (length / 2 - 0.05), stem_mat, verts=8, rot=rot)
-    # A plume: a long tapered cone, roughened with noise so it reads as fluffy, drooping a little.
-    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.016, radius2=0.002, depth=0.17,
-                                    location=neck + d * (length - 0.05 + 0.07), rotation=rot)
-    plume = bpy.context.object
-    plume.name = f"plume {i}"
-    sub = plume.modifiers.new("sub", "SUBSURF")
-    sub.levels = sub.render_levels = 3
-    tex = bpy.data.textures.new(f"fluff {i}", "CLOUDS")
-    tex.noise_scale = 0.012
-    disp = plume.modifiers.new("fluff", "DISPLACE")
-    disp.texture = tex
-    disp.texture_coords = "GLOBAL"
-    disp.strength = 0.010
-    finish(plume, plume_mat, smooth=True)
-
-# A floating walnut shelf above the turntable. From left to right: a trailing pothos, a run
-# of well-read books against a stone bookend, a print with a snapshot leaning on it, and a
-# stack of books lying flat with a lit candle on top. A warm LED strip under the shelf
-# washes the wall below it.
-import random
-rnd = random.Random(7)
-shelf_z, shelf_x, shelf_w, shelf_d = 1.04, -0.06, 0.84, 0.17
-shelf_y = WALL_Y - shelf_d / 2
-shelf_front = WALL_Y - shelf_d
-x0, x1 = shelf_x - shelf_w / 2, shelf_x + shelf_w / 2
-box("shelf", (shelf_w, shelf_d, 0.028), (shelf_x, shelf_y, shelf_z), walnut, bevel=0.003)
-on_shelf = shelf_z + 0.014
-
-gold = mat_plain("gilt", (0.80, 0.58, 0.26), rough=0.35, metal=0.8)
-cream = mat_plain("cream label", (0.86, 0.80, 0.66), rough=0.7)
-pages = mat_plain("pages", (0.84, 0.78, 0.64), rough=0.85)
-
-
-def cloth(name, c):
-    m, nt, b = new_material(name)
-    set_input(b, "Base Color", (*c, 1))
-    set_input(b, "Roughness", 0.75)
-    set_input(b, ["Sheen Weight", "Sheen"], 0.3)
-    weave = nt.nodes.new("ShaderNodeTexNoise")
-    weave.inputs["Scale"].default_value = 900.0
-    bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.08
-    nt.links.new(weave.outputs["Fac"], bump.inputs["Height"])
-    nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
-    return m
-
-
-def spine_details(parent, w, d, h, style):
-    """Gilt bands or a paper label on the front of an upright book's spine."""
-    y = -d / 2 - 0.0006
-    if style == "bands":
-        for z in (h / 2 - 0.022, h / 2 - 0.032, -h / 2 + 0.025):
-            child_of(parent, box("band", (w * 0.86, 0.0012, 0.0035), (0, 0, 0), gold, bevel=0), (0, y, z))
-    elif style == "label":
-        child_of(parent, box("label", (w * 0.7, 0.0012, 0.045), (0, 0, 0), cream, bevel=0.0004), (0, y, h * 0.18))
-
-
-# Trailing pothos at the left end, in a small cream pot.
-pot = Vector((x0 + 0.05, WALL_Y - 0.07, on_shelf))
-cylinder("pothos pot", 0.044, 0.075, pot + Vector((0, 0, 0.0375)), ceramic, verts=48, bevel=0.004)
-cylinder("soil", 0.040, 0.004, pot + Vector((0, 0, 0.070)), mat_plain("soil", (0.06, 0.04, 0.03), 0.95), verts=32)
-leaf_green = mat_plain("pothos leaf", (0.12, 0.30, 0.08), rough=0.42)
-set_input(leaf_green.node_tree.nodes["Principled BSDF"], ["Subsurface Weight", "Subsurface"], 0.05)
-bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=1)
-leaf_mesh = bpy.context.object.data
-leaf_mesh.name = "leaf"
-bpy.data.objects.remove(bpy.context.object)
-for poly in leaf_mesh.polygons:
-    poly.use_smooth = True
-leaf_mesh.materials.append(leaf_green)
-vine_mat = mat_plain("vine", (0.16, 0.26, 0.08), rough=0.6)
-
-
-def leaf(loc, size, pitch, yaw, roll=0.0):
-    o = bpy.data.objects.new("leaf", leaf_mesh)
-    bpy.context.collection.objects.link(o)
-    o.location = loc
-    o.scale = (size * 0.62, size * 0.10, size)
-    o.rotation_euler = (math.radians(pitch), math.radians(roll), math.radians(yaw))
-    return o
-
-
-def vine(points, name):
-    cu = bpy.data.curves.new(name, "CURVE")
-    cu.dimensions = "3D"
-    cu.bevel_depth = 0.0012
-    sp = cu.splines.new("POLY")
-    sp.points.add(len(points) - 1)
-    for p_, q in zip(sp.points, points):
-        p_.co = (*q, 1)
-    o = bpy.data.objects.new(name, cu)
-    bpy.context.collection.objects.link(o)
-    o.data.materials.append(vine_mat)
-
-
-top = pot + Vector((0, 0, 0.072))
-for k in range(18):   # a mound of leaves on the pot
-    a = k / 11 * 2 * math.pi + rnd.uniform(-0.3, 0.3)
-    r = rnd.uniform(0.01, 0.05)
-    leaf(top + Vector((math.cos(a) * r, math.sin(a) * r * 0.7, rnd.uniform(0.01, 0.045))),
-         rnd.uniform(0.024, 0.032), rnd.uniform(-60, -15), math.degrees(a) + 90, rnd.uniform(-20, 20))
-for k, (drift, drop) in enumerate([(-0.035, 0.065), (0.012, 0.045), (0.045, 0.06), (0.075, 0.035)]):   # vines over the edge
-    pts = []
-    for t in [i / 24 for i in range(25)]:
-        if t < 0.4:   # out along the shelf to the front edge
-            q = t / 0.4
-            pts.append((top.x + drift * q, top.y + (shelf_front - 0.004 - top.y) * q, top.z - 0.06 * q + 0.02 * math.sin(q * math.pi)))
-        else:         # then hanging down, swinging slightly
-            q = (t - 0.4) / 0.6
-            pts.append((top.x + drift + 0.012 * math.sin(q * 3 + k), shelf_front - 0.006 - 0.01 * q, shelf_z - 0.014 - drop * q))
-    vine(pts, f"vine {k}")
-    for j, q in enumerate(pts[1::2]):
-        side = 1 if j % 2 else -1
-        leaf(Vector(q) + Vector((side * 0.009, -0.007, 0)), rnd.uniform(0.019, 0.026),
-             rnd.uniform(70, 100), side * rnd.uniform(15, 40), side * rnd.uniform(10, 30))
-
-# Books, pushed to the wall against a travertine bookend.
-travertine = mat_plain("travertine", (0.76, 0.68, 0.56), rough=0.8)
-x = x0 + 0.115
-box("bookend", (0.034, 0.10, 0.11), (x + 0.017, WALL_Y - 0.06, on_shelf + 0.055), travertine, bevel=0.003)
-x += 0.036
-books = [  # height, width, depth, colour, spine
-    (0.235, 0.032, 0.155, (0.36, 0.08, 0.06), "bands"),
-    (0.205, 0.024, 0.140, (0.78, 0.72, 0.58), "label"),
-    (0.255, 0.042, 0.160, (0.08, 0.12, 0.24), "bands"),
-    (0.215, 0.028, 0.150, (0.62, 0.42, 0.14), None),
-    (0.190, 0.022, 0.130, (0.18, 0.34, 0.36), "label"),
-    (0.245, 0.036, 0.155, (0.10, 0.10, 0.10), "bands"),
-]
-for i, (h, w, d, c, style) in enumerate(books):
-    b = box(f"book {i}", (w, d, h), (x + w / 2, WALL_Y - d / 2 - 0.004, on_shelf + h / 2), cloth(f"book {i}", c), bevel=0.0025)
-    spine_details(b, w, d, h, style)
-    x += w + 0.001
-# The last one leans on the others.
-h, w, d, tilt = 0.20, 0.030, 0.14, math.radians(16)
-b = box("book leaning", (w, d, h),
-        (x + w / 2 * math.cos(tilt) + h / 2 * math.sin(tilt), WALL_Y - d / 2 - 0.004, on_shelf + w / 2 * math.sin(tilt) + h / 2 * math.cos(tilt)),
-        cloth("book leaning", (0.55, 0.24, 0.10)), bevel=0.0025, rot=(0, -tilt, 0))
-spine_details(b, w, d, h, "label")
-books_end = x + w * math.cos(tilt) + h * math.sin(tilt)
-
-# A print in a warm oak frame, and a small snapshot leaning in front of it.
-oak = mat_plain("oak frame", (0.34, 0.20, 0.10), rough=0.5)
-fw, fh = 0.22, 0.28
-frame = box("print frame", (fw, 0.018, fh), (0, 0, 0), oak, bevel=0.002)
-child_of(frame, box("print", (fw - 0.05, 0.004, fh - 0.05), (0, 0, 0), mat_art("print", "arches", fw - 0.05, fh - 0.05, 3, rough=0.85), bevel=0), (0, -0.008, 0))
-frame_x = books_end + 0.012 + fw / 2
-lean_on(frame, frame_x, WALL_Y, on_shelf, 8, 0.018, fh)
-snap = box("snapshot frame", (0.095, 0.012, 0.125), (0, 0, 0), mat_plain("black frame", (0.03, 0.03, 0.03), 0.4), bevel=0.0015)
-child_of(snap, box("snapshot", (0.070, 0.003, 0.090), (0, 0, 0), mat_art("snapshot", "photo", 0.070, 0.090, 5, rough=0.3), bevel=0), (0, -0.0055, 0.004))
-lean_on(snap, frame_x + fw / 2 - 0.035, WALL_Y - 0.045, on_shelf, 13, 0.012, 0.125)
-
-# Books lying flat, page edges toward the room, with a lit pillar candle on top.
-bx = frame_x + fw / 2 + 0.012 + 0.09
-z = on_shelf
-for i, (h, w, d, c) in enumerate([(0.028, 0.180, 0.150, (0.30, 0.10, 0.08)), (0.022, 0.165, 0.135, (0.10, 0.18, 0.28)),
-                                   (0.026, 0.150, 0.125, (0.70, 0.62, 0.46))]):
-    yaw = math.radians((3, -4, 6)[i])
-    cy = WALL_Y - d / 2 - 0.012
-    bk = box(f"flat book {i}", (w, 0.004, h), (0, 0, 0), cloth(f"flat book {i}", c), bevel=0.001)   # spine at the back
-    for dz in (-h / 2 + 0.0015, h / 2 - 0.0015):   # boards
-        child_of(bk, box("board", (w, d, 0.003), (0, 0, 0), bk.data.materials[0], bevel=0.0008), (0, -d / 2 + 0.002, dz))
-    child_of(bk, box("pages", (w - 0.008, d - 0.006, h - 0.006), (0, 0, 0), pages, bevel=0.0005), (0, -d / 2 + 0.003, 0))
-    bk.location = (bx, cy + d / 2 - 0.002, z + h / 2)
-    bk.rotation_euler.z = yaw
-    z += h
-dish = Vector((bx + 0.01, WALL_Y - 0.08, z))
-cylinder("candle dish", 0.040, 0.006, dish + Vector((0, 0, 0.003)), brass, verts=48, bevel=0.002)
-cylinder("pillar candle", 0.026, 0.070, dish + Vector((0, 0, 0.006 + 0.035)), mat_plain("beeswax", (0.86, 0.72, 0.46), rough=0.55), verts=48, bevel=0.004)
-bpy.ops.mesh.primitive_uv_sphere_add(radius=0.005, location=dish + Vector((0, 0, 0.088)))
-sflame = bpy.context.object
-sflame.scale = (1, 1, 2.2)
-finish(sflame, mat_glow("shelf flame", (1.0, 0.55, 0.2), 40.0), smooth=True)
-if MOOD["candle"]:
-    bpy.ops.object.light_add(type="POINT", location=dish + Vector((0, 0, 0.092)))
-    sl = bpy.context.object
-    sl.data.energy = 2.5
-    sl.data.color = (1.0, 0.52, 0.22)
-    sl.data.shadow_soft_size = 0.008
-
-# Warm LED strip under the shelf, washing the wall below.
-if MOOD["shelf_glow"]:
-    box("led strip", (shelf_w - 0.06, 0.008, 0.004), (shelf_x, WALL_Y - 0.03, shelf_z - 0.016), mat_glow("led", (1.0, 0.62, 0.28), 6.0), bevel=0)
-    bpy.ops.object.light_add(type="AREA", location=(shelf_x, WALL_Y - 0.03, shelf_z - 0.02))
-    strip = bpy.context.object
-    strip.data.shape = "RECTANGLE"
-    strip.data.size, strip.data.size_y = shelf_w - 0.06, 0.01
-    strip.data.energy = MOOD["shelf_glow"]
-    strip.data.color = (1.0, 0.60, 0.26)
-
-if MOOD["candle"]:
-    candle = Vector((-0.67, -0.10, top_z))
-    glass = mat_plain("amber glass", (0.55, 0.28, 0.08), rough=0.15)
-    set_input(glass.node_tree.nodes["Principled BSDF"], ["Transmission Weight", "Transmission"], 0.9)
-    cylinder("candle glass", 0.034, 0.075, candle + Vector((0, 0, 0.0375)), glass, verts=48)
-    cylinder("candle wax", 0.030, 0.045, candle + Vector((0, 0, 0.0235)), mat_plain("wax", (0.85, 0.80, 0.70), rough=0.6), verts=48)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.006, location=candle + Vector((0, 0, 0.058)))
-    flame = bpy.context.object
-    flame.scale = (1, 1, 2.2)
-    finish(flame, mat_glow("flame", (1.0, 0.55, 0.2), 40.0), smooth=True)
-    bpy.ops.object.light_add(type="POINT", location=candle + Vector((0, 0, 0.062)))
-    flame_light = bpy.context.object
-    flame_light.data.energy = 3.0
-    flame_light.data.color = (1.0, 0.52, 0.22)
-    flame_light.data.shadow_soft_size = 0.008
-
-if MOOD["pendant"]:
-    # A pendant lamp out of shot above the console, pooling warm light on the turntable.
-    bpy.ops.object.light_add(type="SPOT", location=(tt.x, tt.y + 0.02, 2.2))
-    pendant = bpy.context.object
-    pendant.data.energy = MOOD["pendant"] * 10
-    pendant.data.color = (1.0, 0.60, 0.30)
-    pendant.data.spot_size = math.radians(38)
-    pendant.data.spot_blend = 0.9
-    pendant.data.shadow_soft_size = 0.06
-    look_at(pendant, (tt.x, tt.y, top_z))
-
-# ---------------------------------------------------------------- low sun through a window on the left
-
-if MOOD["sunbeam"]:
-    sun_from, sun_to = Vector((-1.9, -0.85, 1.55)), Vector((-0.45, WALL_Y, 1.12))
-    bpy.ops.object.light_add(type="SPOT", location=sun_from)
-    beam = bpy.context.object
-    beam.data.energy = MOOD["sunbeam"]
-    beam.data.color = (1.0, 0.64, 0.30)
-    beam.data.spot_size = math.radians(40)
-    beam.data.spot_blend = 0.2
-    beam.data.shadow_soft_size = 0.012
-    look_at(beam, sun_to)
-    # The window frame: bars the camera never sees, only their shadow on the wall.
-    gobo = sun_from + (sun_to - sun_from) * 0.55
-    bars = []
-    W2, H2 = 0.17, 0.21   # half size of the glazed area
-    for (bw, bh, bx_, bz_) in [(1.6, 0.6, 0, H2 + 0.3), (1.6, 0.6, 0, -H2 - 0.3), (0.6, 2 * H2, -W2 - 0.3, 0), (0.6, 2 * H2, W2 + 0.3, 0),
-                               (2 * W2, 0.016, 0, 0.0), (0.016, 2 * H2, 0.0, 0)]:
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(bx_, bz_, 0))
-        o = bpy.context.object
-        o.scale = (bw, bh, 0.01)
-        bars.append(o)
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in bars:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = bars[0]
-    bpy.ops.object.join()
-    win = bpy.context.object
-    scene.cursor.location = (0, 0, 0)
-    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")   # keep the panes centred on the object's origin
-    win.name = "window frame (shadow only)"
-    win.location = gobo
-    look_at(win, sun_to)
-    win.visible_camera = False
-    win.visible_glossy = False
-    win.visible_transmission = False
-
-# ---------------------------------------------------------------- dusk sky from the same window
-
-bpy.ops.object.light_add(type="AREA", location=(-2.4, -0.6, 1.9))
-window = bpy.context.object
-window.data.shape = "RECTANGLE"
-window.data.size, window.data.size_y = 1.6, 1.2
-window.data.energy = MOOD["window"]
-window.data.color = MOOD["window_color"]
-look_at(window, (0.2, 0.15, 0.8))
-
-bpy.ops.object.light_add(type="AREA", location=(0.5, -3.0, 2.2))
-fill = bpy.context.object
-fill.data.size = 3.0
-fill.data.energy = MOOD["fill"]
-fill.data.color = MOOD["fill_color"]
-look_at(fill, (0, 0, 0.8))
+# Each place is a file of its own, run right here so it shares everything above.
+place_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), PLACE["file"])
+with open(place_file) as f:
+    exec(compile(f.read(), place_file, "exec"))
 
 world = bpy.data.worlds.new("world")
 scene.world = world
@@ -884,13 +603,7 @@ world.node_tree.nodes["Background"].inputs["Strength"].default_value = MOOD["wor
 
 # ---------------------------------------------------------------- camera
 
-FRAMINGS = {
-    # name: (camera location, look-at target, focal length mm, f-stop or None)
-    "wide": ((0.0, -1.60, 1.18), (0.0, 0.03, 0.92), 35, None),
-    "mid": ((0.05, -1.30, 1.22), (0.0, 0.0, 0.70), 40, 4.0),
-    "close": ((0.04, -0.98, 1.06), (0.0, 0.02, 0.76), 40, 5.6),
-}
-cam_loc, cam_target, focal, fstop = FRAMINGS[args.framing]
+cam_loc, cam_target, focal, fstop = PLACE["framings"][args.framing]
 bpy.ops.object.camera_add(location=cam_loc)
 cam = bpy.context.object
 look_at(cam, cam_target)
@@ -943,6 +656,8 @@ if not args.export:
 # masks/*.png   where each sleeve front shows (alpha), cropped to the sleeve
 # covers/*.png  placeholder art for when nothing has played yet
 # pile-light.png  card stock lying flat where past song cards are tossed, seen from above
+# view/*.png    the Night Train's sky, and the strips of scenery that slide past the window
+# curtains/*    the Night Train's curtains drawing closed
 # scene.json    where everything is, in image coordinates (0-1, origin top-left)
 
 import json
@@ -1055,9 +770,9 @@ layout = {
 # 0. The card pile. Past song cards are tossed onto the console right of the stand, where the
 # app lays them flat in 3D, so it needs the camera, where the card in the stand is, where cards
 # may land, and how card stock lying there is lit: a sheet of it over that area, from above.
-LIGHT_AREA = (0.40, -0.215, 0.90, -0.035)   # x0, y0, x1, y1: right of the stand, clear of the lamp
-PILE_AREA = (0.44, -0.212, 0.88, -0.04)     # where a card's corners may be: not behind the card in the stand
-PILE_SPOT = (0.56, -0.13)                   # the middle of the pile
+LIGHT_AREA = PLACE["light_area"]   # x0, y0, x1, y1
+PILE_AREA = PLACE["pile_area"]     # where a card's corners may be
+PILE_SPOT = PLACE["pile_spot"]     # the middle of the pile
 
 
 def export_pile():
@@ -1103,6 +818,9 @@ def export_pile():
 # 3. Arm frames: only the arm is seen; the turntable just catches its shadow. One frame every
 # `step` degrees from the rest to past the run-out; fine steps let the app move the arm with
 # no visible jumps, just by picking the nearest frame.
+part_of = tuple(int(v) for v in args.arm_part.split("/")) if args.arm_part else None
+
+
 def export_arm(folder):
     scene.cycles.samples = 64
     scene.cycles.use_denoising = True
@@ -1130,6 +848,8 @@ def export_arm(folder):
     os.makedirs(os.path.join(out, folder), exist_ok=True)
     frames = []
     for k, deg in enumerate(angles):
+        if part_of and k % part_of[1] != part_of[0]:
+            continue
         arm_pivot.rotation_euler.z = math.radians(deg - base_deg)
         render_to(os.path.join(out, folder, f"{k:03d}.png"))
         frames.append({"file": f"arm/{k:03d}.png", "angle": round(deg, 3)})
@@ -1141,6 +861,116 @@ def export_arm(folder):
         "endAngle": round(end_deg, 3),
     }
 
+
+# The Night Train's curtains, drawing closed: one picture for each step. The app lays the picture
+# over the plate and the moving view, so it only holds what differs from the plate (the curtains
+# and their shadows) and is see-through everywhere else, above all where the view shows.
+CURTAIN_STEPS = 96
+CURTAIN_SHRINK = 2          # frames in motion are stored this many times smaller; the closed one is full size
+CURTAIN_BOX = ((-0.99, WALL_Y, 1.66), (0.99, WALL_Y, 1.66), (0.99, WALL_Y, 0.70), (-0.99, WALL_Y, 0.70))
+
+
+def curtain_rect():
+    """The part of the picture the curtains and their shadows change, in pixels, divisible by the shrink."""
+    xs, ys = [img(p)[0] * w for p in CURTAIN_BOX], [img(p)[1] * h for p in CURTAIN_BOX]
+    m = 12
+    x0, y0 = max(0, int(min(xs) // m) * m), max(0, int(min(ys) // m) * m)
+    x1, y1 = min(w // m * m, int(max(xs) // m + 1) * m), min(h // m * m, int(max(ys) // m + 1) * m)
+    return [x0, y0, x1 - x0, y1 - y0]
+
+
+def render_curtains(part=None):
+    """The curtains at each step, with the window's view left out, into `_curtains`."""
+    raw = os.path.join(out, "_curtains")
+    os.makedirs(raw, exist_ok=True)
+    x0, y0, rw, rh = curtain_rect()
+    r = scene.render
+    for o in arm_parts:
+        o.hide_render = True
+    view.is_holdout = True
+    r.film_transparent = True
+    r.use_border = r.use_crop_to_border = True
+    r.border_min_x, r.border_max_x = x0 / w, (x0 + rw) / w
+    r.border_min_y, r.border_max_y = 1 - (y0 + rh) / h, 1 - y0 / h
+    r.use_persistent_data = True
+    scene.cycles.use_denoising = scene.cycles.denoising_use_gpu = True
+    jobs = [("open", 0.0, 1)] + [("closed", 1.0, 1)] + [(f"{k:03d}", k / CURTAIN_STEPS, CURTAIN_SHRINK) for k in range(CURTAIN_STEPS + 1)]
+    for i, (name, closed, shrink) in enumerate(jobs):
+        path = os.path.join(raw, name + ".png")
+        if (part and i % part[1] != part[0]) or os.path.exists(path):
+            continue
+        hang_curtains(closed)
+        r.resolution_x, r.resolution_y = w // shrink, h // shrink
+        scene.cycles.samples = 128 if shrink == 1 else 64
+        render_to(path)
+    r.resolution_x, r.resolution_y = w, h
+    return raw
+
+
+def export_curtains():
+    entry = {"rect": curtain_rect(), "frames": [f"curtains/{k:03d}.heic" for k in range(1, CURTAIN_STEPS + 1)],
+             "closed": "curtains/closed.heic"}
+    if args.resume and all(os.path.exists(os.path.join(out, f)) for f in entry["frames"] + [entry["closed"]]):
+        return entry          # finished by an earlier export: they don't show the view, so a new view leaves them be
+    raw = render_curtains()   # keeps the frames `--curtain-part` runs have made
+    folder = os.path.join(out, "curtains")
+    os.makedirs(folder, exist_ok=True)
+
+    def read(name):
+        im = bpy.data.images.load(os.path.join(raw, name + ".png"))
+        im.colorspace_settings.name = "Non-Color"
+        a = np.empty(im.size[0] * im.size[1] * 4, dtype=np.float32)
+        im.pixels.foreach_get(a)
+        a = a.reshape(im.size[1], im.size[0], 4)
+        bpy.data.images.remove(im)
+        return a
+
+    def blur(a, k):
+        for axis in (0, 1):
+            pad = [(k + 1, k) if i == axis else (0, 0) for i in range(a.ndim)]
+            c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis, dtype=np.float64)
+            n = a.shape[axis]
+            a = (np.take(c, range(2 * k + 1, 2 * k + 1 + n), axis) - np.take(c, range(n), axis)) / (2 * k + 1)
+        return a
+
+    def save(name, start, a):
+        solid = a[..., 3:]
+        colour = a[..., :3]
+        # How much each pixel differs from the open curtains, a little spread and softened.
+        diff = np.abs(colour * solid - start[..., :3] * start[..., 3:]).max(-1) + np.abs(solid - start[..., 3:])[..., 0]
+        keep = np.clip((blur(diff, 2) - 0.010) / 0.020, 0, 1)
+        fy = np.minimum(np.arange(a.shape[0]) / 24, 1)[:, None]   # no edge along the bottom
+        alpha = solid[..., 0] * keep * fy
+        # Carry the curtain's colour out past its edges, so no dark line shows round them.
+        near = blur(colour * solid, 6) / np.maximum(blur(solid, 6), 1e-3)
+        colour = np.where(solid > 0.98, colour, np.where(solid > 0.4, colour, near))
+        hh, ww = alpha.shape
+        im = bpy.data.images.new(name, ww, hh, alpha=True)
+        im.pixels.foreach_set(np.dstack([np.clip(colour, 0, 1), alpha]).astype(np.float32).ravel())
+        im.filepath_raw = os.path.join(folder, name + ".png")
+        im.file_format = "PNG"
+        im.save()
+        bpy.data.images.remove(im)
+
+    start = read("000")
+    for k in range(1, CURTAIN_STEPS + 1):
+        save(f"{k:03d}", start, read(f"{k:03d}"))
+    save("closed", read("open"), read("closed"))
+    import shutil
+    shutil.rmtree(raw)
+    return entry
+
+
+if args.curtain_part:
+    render_curtains(tuple(int(v) for v in args.curtain_part.split("/")))
+    print("Exported curtain part", args.curtain_part, "to", out)
+    raise SystemExit
+
+if part_of:
+    scene.render.film_transparent = True
+    export_arm("arm")
+    print("Exported arm part", args.arm_part, "to", out)
+    raise SystemExit
 
 if args.arm_only:
     # Into a folder of its own (an interrupted run picks up with --resume), then swapped in.
@@ -1171,6 +1001,9 @@ if args.pile_only:
     print("Exported the card pile to", out)
     raise SystemExit
 layout["pile"] = pile
+if card_outline and not args.turntable_only:
+    layout["cardStyle"] = PLACE["card_style"]
+    layout["cardOutline"] = [[round(v, 5) for v in p] for p in card_outline]
 
 # 1. The plate.
 for o in arm_parts:
@@ -1269,17 +1102,84 @@ def export_surface(obj, name, half_w, half_h, thickness):
     return {"name": name, "corners": quad, "mask": f"masks/{name}.png", "maskRect": rect}
 
 
+def export_scenery(window):
+    """The moving view: a still sky, and strips that slide past it. The colours go through the same
+    exposure and film look as the render, so they match the view in the plate."""
+    folder = os.path.join(out, "view")
+    os.makedirs(folder, exist_ok=True)
+    noise = np.random.default_rng(1)
+    settings = scene.render.image_settings
+    settings.file_format, settings.color_mode, settings.color_depth = "PNG", "RGB", "16"
+
+    def developed(rgb):
+        hh, ww = rgb.shape[:2]
+        lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4) * SCENERY["strength"]
+        im = bpy.data.images.new("scenery", ww, hh, float_buffer=True)
+        im.colorspace_settings.name = "Linear Rec.709"
+        im.pixels.foreach_set(np.dstack([lin, np.ones((hh, ww))]).astype(np.float32).ravel())
+        path = os.path.join(folder, "_developed.png")
+        im.save_render(path, scene=scene)
+        bpy.data.images.remove(im)
+        im = bpy.data.images.load(path)
+        im.colorspace_settings.name = "Non-Color"
+        px_ = np.empty(ww * hh * 4, dtype=np.float32)
+        im.pixels.foreach_get(px_)
+        bpy.data.images.remove(im)
+        os.remove(path)
+        return px_.reshape(hh, ww, 4)[..., :3]
+
+    def save(name, rgb, alpha=None):
+        hh, ww = rgb.shape[:2]
+        rgb = np.clip(rgb + noise.uniform(-0.5, 0.5, (hh, ww, 1)) / 255, 0, 1)   # hides banding in the sky
+        im = bpy.data.images.new(name, ww, hh, alpha=alpha is not None)
+        im.pixels.foreach_set(np.dstack([rgb, np.ones((hh, ww)) if alpha is None else alpha]).astype(np.float32).ravel())
+        im.filepath_raw = os.path.join(folder, name + ".png")
+        im.file_format = "PNG"
+        im.save()
+        bpy.data.images.remove(im)
+        return f"view/{name}.png"
+
+    def narrowed(a, n):
+        """`a` with its rows averaged down to `n` pixels."""
+        ww = a.shape[1]
+        c = np.concatenate([np.zeros((a.shape[0], 1) + a.shape[2:]), np.cumsum(a, axis=1, dtype=np.float64)], axis=1)
+        at = np.linspace(0, ww, n + 1)
+        i = np.minimum(at.astype(int), ww - 1)
+        f = (at - i).reshape((1, -1) + (1,) * (a.ndim - 2))
+        cum = c[:, i] * (1 - f) + c[:, i + 1] * f
+        return (cum[:, 1:] - cum[:, :-1]) / (ww / n)
+
+    unit = SCENERY["height"]
+    entry = {"corners": window["corners"], "mask": window["mask"], "maskRect": window["maskRect"],
+             "size": [SCENERY["sky"].shape[1], SCENERY["sky"].shape[0]], "still": save("sky", developed(SCENERY["sky"])), "strips": []}
+    for name, rgb, alpha, bottom, speed, squeeze in SCENERY["strips"]:
+        n = round(alpha.shape[1] * squeeze)
+        a = narrowed(alpha, n)
+        colour = narrowed(developed(rgb) * alpha[..., None], n) / np.maximum(a, 1e-3)[..., None]
+        entry["strips"].append({"image": save(name, colour, a), "y": round(bottom * unit), "width": alpha.shape[1],
+                                "height": alpha.shape[0], "speed": round(speed * unit, 2)})
+    settings.color_mode, settings.color_depth = "RGBA", "8"
+    return entry
+
+
 if not args.turntable_only:
     for i, sl in enumerate(sleeves):
         entry = export_surface(sl, "now-playing" if i == 0 else f"recent-{i - 1}", S / 2, S / 2, T)
         if entry:
             layout["sleeves"].append(entry)
     layout["card"] = export_surface(card, "card", CW / 2, CH / 2, CT)
+    if args.place == "train":
+        layout["scenery"] = export_scenery(export_surface(view, "window", VIEW_SIZE[0] / 2, VIEW_SIZE[1] / 2, 0))
 for o in renderable:
     o.is_holdout = False
 
 # 3. Arm frames (rendered by `export_arm`, defined before the plate).
 layout["arm"] = export_arm("arm")
+for o in renderable:   # as they were before the arm's frames
+    o.is_shadow_catcher = False
+    o.visible_camera = o.visible_shadow = True
+if args.place == "train" and not args.turntable_only:
+    layout["curtains"] = export_curtains()
 
 # 4. Placeholder covers, and a plain label.
 covers = {"now-playing": ("dusk", 1), "recent-0": ("dots", 10), "recent-1": ("bands", 11), "recent-2": ("rings", 12), "recent-3": ("blocks", 13)}

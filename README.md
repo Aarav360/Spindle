@@ -18,12 +18,16 @@ whichever app is playing.
 *The scene with placeholder covers. In the app, the left sleeve and the label show the
 current song's album art, and the stack on the right shows the last four songs played.*
 
+![Night Train](art/previews/night-train.png)
+
+*Night Train: lyrics on the panel, and the song on a train ticket.*
+
 | Late Night | Close-Up | On your own wallpaper |
 |---|---|---|
 | ![Late Night](art/previews/room-late-night.png) | ![Close-Up](art/previews/room-close-up.png) | ![Wallpaper mode](art/previews/wallpaper-mode.png) |
 
 > A personal project, not affiliated with Vinyl or its makers. All artwork is original:
-> the room is built from a Blender script in this repo, and nothing is taken or traced from Vinyl.
+> the scenes are built from a Blender script in this repo, and nothing is taken or traced from Vinyl.
 
 ## What it does
 
@@ -47,9 +51,12 @@ current song's album art, and the stack on the right shows the last four songs p
   while paused (keep showing, dim, fade out, hide, or show "Paused"), and the wall line's
   font, weight, size, colour, opacity, shadow or glow and alignment, with a live preview on
   the scene's wall.
-- **Three scenes, or your own wallpaper.** The Listening Room (evening), Late Night (the same
-  room lit only by the lamp and candles) and Close-Up (in on the turntable and the card). Or
-  just the turntable, standing at the bottom of your own wallpaper.
+- **Four scenes, or your own wallpaper.** The Listening Room (evening), Late Night (the same
+  room lit only by the lamp and candles), Close-Up (in on the turntable and the card) and Night
+  Train (a sleeper cabin with mountains, villages and pines going by outside, where the song card is a
+  train ticket). The train moves while music plays; on pause it glides to a stop and the
+  curtains draw closed (Settings › Scene can keep them open). Or just the turntable, standing at
+  the bottom of your own wallpaper.
 - **Every display, or one.** Pick which displays show the scene.
 - **Hide desktop icons and widgets.** One switch for an uninterrupted view. Nothing is moved
   or deleted and Finder's settings aren't touched: Spindle's window just sits in front of
@@ -57,9 +64,11 @@ current song's album art, and the stack on the right shows the last four songs p
   you can't click a file you can't see. "Click wallpaper to reveal desktop" still works: a
   click shows the desktop and the next brings your windows back. Turn it off and they're back. On your own wallpaper,
   Spindle draws the wallpaper itself to cover them.
-- **Light on your Mac.** About 45 MB of memory (53 MB for the Close-Up, 23 MB on your own
-  wallpaper) and well under 1% CPU while the record spins, lyrics included. The spin
-  runs in Core Animation, so the app does no work per frame. It stops completely when windows
+- **Light on your Mac.** About 45 MB of memory (53 MB for the Close-Up, 105 MB for the Night Train
+  with its moving view and up to about 145 MB with its curtains closed, 23 MB on your own wallpaper) and
+  well under 1% CPU while the record spins, lyrics included. The spin runs in Core Animation, so the
+  app does no work per frame. Only the curtains need more: most of one core for the two and a half
+  seconds they move. It stops completely when windows
   cover the record, the display sleeps, the screen is locked, or the music is paused.
 - **Follows a browser tab.** Click the Spindle button in Chrome's toolbar on any music tab
   and the turntable follows that tab: song, cover, progress and lyrics, as with the apps. The
@@ -234,6 +243,10 @@ Chrome tab ──extension: media session + <video>/<audio>, sent on change─�
 - **`Sources/Spindle`**: the app. One click-through window per display at desktop level
   (above the wallpaper, below your icons), the menu bar item, and the layer tree:
   - `plate`: the Blender render, with blank sleeves, a blank label and no tonearm
+  - `scenery`: the Night Train's view, a still sky and four strips sliding past at their own speeds
+  - `curtains`: the Night Train's, 96 pictures from drawn back to closed, decoded in the background
+    just ahead of the sweep. Like the tonearm they chase where they should be, so pressing play
+    part way turns them round
   - `sleeves`: album art in a perspective layer per sleeve, multiplied with the plate and
     cut to the visible part with a mask
   - `card`: the song and artist, printed into an image when the song changes and placed on
@@ -250,10 +263,12 @@ so nothing is redrawn between lines.
 
 ## The scene
 
-[`art/scene/build_scene.py`](art/scene/build_scene.py) builds the whole room in Blender from
+[`art/scene/build_scene.py`](art/scene/build_scene.py) builds the scenes in Blender from
 primitives, procedural materials and four CC0 texture scans from [Poly Haven](https://polyhaven.com)
 ([credits](art/textures/CREDITS.md)). Edit the script rather than the saved `.blend`, which is
-rebuilt from it.
+rebuilt from it. The turntable, sleeves, card and export are shared; what is around them is in
+[`listening_room.py`](art/scene/listening_room.py) and [`night_train.py`](art/scene/night_train.py),
+picked with `--place room` or `--place train`.
 
 Preview a render:
 
@@ -262,10 +277,10 @@ Preview a render:
     --framing wide --out preview.png --res 1280x800 --samples 96
 ```
 
-Re-export the scenes the app uses (about 40 minutes on an M-series GPU for all four, or name the ones you want):
+Re-export the scenes the app uses (the Night Train takes about nine minutes on an M5 Pro; name the ones you want):
 
 ```bash
-scripts/export-scenes.sh                     # listening-room, late-night, close-up, turntable-only
+scripts/export-scenes.sh                     # listening-room, late-night, close-up, night-train, turntable-only
 scripts/export-scenes.sh late-night
 ```
 
@@ -287,7 +302,7 @@ swift tools/measure/measure.swift Spindle Kaset --minutes 5 --interval 5
 
 ## Status
 
-Working: reading Kaset, Apple Music, Spotify and a Chrome tab, three scenes and the wallpaper mode with live album art, recent covers,
+Working: reading Kaset, Apple Music, Spotify and a Chrome tab, four scenes and the wallpaper mode with live album art, recent covers,
 tonearm, spin and freezing when hidden, the song card, synced lyrics, display choice and
 Open at Login (from the built app).
 

@@ -19,7 +19,7 @@ enum SpindleApp {
 ///   --demo playing|paused   fake a song instead of reading Kaset (leaves your music alone)
 ///   --snapshot out.png      render the turntable with current data to a PNG and quit
 ///   --front                 float the turntable above all windows (to watch or measure it)
-///   --scene NAME            listening-room, late-night, close-up or turntable-only, just this run
+///   --scene NAME            listening-room, late-night, close-up, night-train or turntable-only, just this run
 ///   --lyrics STYLE          off, subtitles or wall, just this run
 ///   --lyric TEXT            show this as the lyric line (for snapshots)
 ///   --demo-song T/A/SECS    the demo's title, artist and length, e.g. to try lyrics
@@ -28,6 +28,7 @@ enum SpindleApp {
 ///   --demo-taps 4,4.5,9,12  with --demo playing: press play/pause at these seconds after launch
 ///   --demo-pile N           with --demo: start with N song cards already tossed beside the stand
 ///   --settings [SECTION]    open the Settings window at launch (scene, nowPlaying, desktop, …)
+///   --open-curtains         keep the Night Train's curtains open when paused, just this run
 ///   --hide-icons            cover the desktop icons and widgets, just this run
 ///   --lyric-style JSON      the wall lyric's look, just this run, e.g. '{"shadow":"glow","size":1.3}'
 ///                           (keys as in WallLyricStyle; anything left out is the default)
@@ -51,12 +52,13 @@ struct LaunchOptions {
 
     /// Settings given on the command line don't change the saved ones.
     var hideIcons = false
+    var openCurtains = false
     var lyricStyle: WallLyricStyle?
     var pausedLyrics: PausedLyrics?
     var source: MusicSource?
     var followMusicTab = false
     var overridesSettings: Bool {
-        scene != nil || lyrics != nil || hideIcons || lyricStyle != nil || pausedLyrics != nil || source != nil
+        scene != nil || lyrics != nil || hideIcons || openCurtains || lyricStyle != nil || pausedLyrics != nil || source != nil
     }
 
     init(_ args: [String] = CommandLine.arguments) {
@@ -77,6 +79,7 @@ struct LaunchOptions {
         openSettings = args.contains("--settings")
         settingsPage = value(after: "--settings").flatMap { $0.hasPrefix("--") ? nil : $0 }
         hideIcons = args.contains("--hide-icons")
+        openCurtains = args.contains("--open-curtains")
         lyricStyle = value(after: "--lyric-style").flatMap { try? JSONDecoder().decode(WallLyricStyle.self, from: Data($0.utf8)) }
         pausedLyrics = value(after: "--paused-lyrics").flatMap { try? JSONDecoder().decode(PausedLyrics.self, from: Data($0.utf8)) }
         source = value(after: "--source").flatMap(MusicSource.init(rawValue:))
@@ -204,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let l = options.lyrics { s.lyrics = l }
         if options.hideIcons { s.hideDesktopIcons = true }
+        if options.openCurtains { s.closeCurtains = false }
         if let style = options.lyricStyle { s.wallLyricStyle = style }
         if let paused = options.pausedLyrics { s.pausedLyrics = paused }
         if let source = options.source { s.musicSource = source }
@@ -211,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var sceneOptions: SceneOptions {
-        SceneOptions(songCard: settings.showSongCard, lyrics: settings.lyrics,
+        SceneOptions(songCard: settings.showSongCard, curtains: settings.closeCurtains, lyrics: settings.lyrics,
                      wallLyric: settings.wallLyricStyle, paused: settings.pausedLyrics)
     }
 

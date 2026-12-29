@@ -21,6 +21,8 @@ protocol DesktopScene: NSView {
 /// What the menu turns on and off in a scene.
 struct SceneOptions: Equatable {
     var songCard = true
+    /// Whether curtains (the Night Train's) close while the music is paused.
+    var curtains = true
     var lyrics: LyricsStyle = .off
     var wallLyric: WallLyricStyle = .default
     var paused = PausedLyrics()
@@ -31,6 +33,8 @@ struct SceneOptions: Equatable {
 ///
 /// Layers, bottom to top, all in the plate's pixel coordinates (origin bottom left):
 ///   plate        the Blender render, with blank sleeves, a blank label and no arm
+///   scenery      the view through the window, sliding past (the Night Train only)
+///   curtains     drawn across the window while the music is paused (the Night Train only)
 ///   sleeves      album art warped onto each sleeve front, multiplied with the plate so
 ///                the room's light and shadows fall across it, cut to the visible part
 ///   card         the song title and artist printed on the little card, the same way
@@ -82,6 +86,9 @@ final class PlateSceneView: NSView, DesktopScene {
     private var lyricsPlaying = true
     /// While paused: when the paused look starts (`CACurrentMediaTime`), after the chosen delay.
     private var pauseStart: CFTimeInterval?
+    private var scenery: SceneryLayer?
+    private var curtains: CurtainAnimator?
+    private var playing = false
     private let armLayer = CALayer()
     private let spin: RecordSpin
     private let arm: ArmAnimator
@@ -89,7 +96,7 @@ final class PlateSceneView: NSView, DesktopScene {
     private(set) var isFrozen = false
     var lowPower: Bool {
         get { spin.lowPower }
-        set { spin.lowPower = newValue; arm.lowPower = newValue }
+        set { spin.lowPower = newValue; arm.lowPower = newValue; scenery?.lowPower = newValue; curtains?.lowPower = newValue }
     }
 
     var options = SceneOptions() {
@@ -103,7 +110,11 @@ final class PlateSceneView: NSView, DesktopScene {
     /// Side of the square that art is laid out in before it is warped into place.
     private static let artSide: CGFloat = 512
     /// The card's print, in pixels (the card is 15 × 9.5 cm).
-    private static let cardSize = CGSize(width: 600, height: 380)
+    /// In the card's own proportions, so its print isn't stretched.
+    private lazy var cardSize: CGSize = {
+        let real = assets.layout.pile?.cardSize ?? CGSize(width: 150, height: 95)
+        return CGSize(width: 600, height: (600 * real.height / real.width).rounded())
+    }()
     /// The wall lyric's image, before it is warped onto the wall.
     static let wallSize = CGSize(width: 1450, height: 500)
     private static let defaultLabel = CGColor(red: 0.52, green: 0.10, blue: 0.08, alpha: 1)
@@ -128,6 +139,11 @@ final class PlateSceneView: NSView, DesktopScene {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         fit()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { scenery?.startAnywhere() }
     }
 
     // MARK: - DesktopScene
@@ -184,7 +200,8 @@ final class PlateSceneView: NSView, DesktopScene {
             if key != cardKey {
                 if fade, cardKey != nil, !tossed { Self.crossfade(cardText, duration: 0.5, delay: 0.1) }
                 cardKey = key
-                cardText.contents = TextArt.card(title: title, artist: artist, size: Self.cardSize)
+                cardText.contents = TextArt.card(title: title, artist: artist, size: cardSize,
+                                                  style: assets.layout.cardStyle ?? .plain)
             }
         }
         CATransaction.commit()
@@ -193,6 +210,9 @@ final class PlateSceneView: NSView, DesktopScene {
         arm.progress = model.trackProgress
         arm.setPlaying(playing, animated: animated)
         spin.setPlaying(playing, animated: animated)
+        scenery?.setPlaying(playing && !reduceMotion, animated: animated)
+        self.playing = playing
+        curtains?.setClosed(!playing && options.curtains, animated: animated)
         setLyricsPlaying(playing, animated: animated)
     }
 
@@ -215,6 +235,7 @@ final class PlateSceneView: NSView, DesktopScene {
         isFrozen = frozen
         RecordSpin.setFrozen(frozen, root: root)
         arm.setFrozen(frozen)
+        curtains?.setFrozen(frozen)
     }
 
     var recordRect: CGRect {
@@ -241,6 +262,9 @@ final class PlateSceneView: NSView, DesktopScene {
         cardContainer.isHidden = !options.songCard
         pile?.layer.isHidden = !options.songCard
         CATransaction.commit()
+        if let old, old.curtains != options.curtains {
+            curtains?.setClosed(!playing && options.curtains, animated: true)
+        }
         // Only lyric settings redraw the lyric (not, say, turning the song card off).
         if old.map({ options.lyrics != $0.lyrics || options.wallLyric != $0.wallLyric || options.paused != $0.paused }) ?? true {
             drawLyric(animated: false)
@@ -395,6 +419,15 @@ final class PlateSceneView: NSView, DesktopScene {
         plateLayer.contents = assets.plate
         plateLayer.contentsGravity = .resize
         scene.addSublayer(plateLayer)
+        if let s = SceneryLayer(assets: assets) {
+            scene.addSublayer(s.layer)
+            scenery = s
+        }
+        if let c = CurtainAnimator(assets: assets) {
+            c.host = self
+            scene.addSublayer(c.layer)
+            curtains = c
+        }
         root.addSublayer(scene)
 
         // Sleeves.
@@ -432,7 +465,7 @@ final class PlateSceneView: NSView, DesktopScene {
                 m.contents = mask
                 cardContainer.mask = m
             }
-            let size = Self.cardSize
+            let size = cardSize
             let rectCorners = [CGPoint(x: 0, y: size.height), CGPoint(x: size.width, y: size.height),
                                CGPoint(x: size.width, y: 0), .zero]
             let corners = card.corners.map { layout.pixel($0) }.map { CGPoint(x: $0.x - rect.minX, y: $0.y - rect.minY) }
@@ -484,7 +517,7 @@ final class PlateSceneView: NSView, DesktopScene {
     }
 
     /// A layer whose content rectangle (`size`) appears on screen at `corners`.
-    private static func plane(mapping rect: [CGPoint], to corners: [CGPoint], size: CGSize, into layer: CALayer = CALayer()) -> CALayer {
+    static func plane(mapping rect: [CGPoint], to corners: [CGPoint], size: CGSize, into layer: CALayer = CALayer()) -> CALayer {
         layer.anchorPoint = .zero
         layer.bounds = CGRect(origin: .zero, size: size)
         layer.position = .zero
@@ -680,7 +713,7 @@ final class ArmAnimator {
 }
 
 /// Calls back on every display refresh (a display link needs an Objective-C target).
-private final class LinkTarget: NSObject {
+final class LinkTarget: NSObject {
     private let action: @MainActor () -> Void
     init(_ action: @escaping @MainActor () -> Void) { self.action = action }
     @MainActor @objc func tick(_ link: CADisplayLink) { action() }
