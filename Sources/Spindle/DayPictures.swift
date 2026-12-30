@@ -36,7 +36,7 @@ enum DayPictures {
                           width: crop.width * size.width, height: crop.height * size.height).integral
         for i in 0..<count {
             let layer = CALayer()
-            guard let day = DayCycle(load: { room }, layer: layer, time: .fixed(Double(i) * 24 / Double(count)), second: nil) else { return false }
+            guard let day = DayCycle(room: room, layer: layer, time: .fixed(Double(i) * 24 / Double(count)), second: nil) else { return false }
             day.setSize(width: Int(size.width), height: Int(size.height))
             guard let surface = layer.contents as? IOSurface else { return false }
             let image = CIImage(ioSurface: surface)

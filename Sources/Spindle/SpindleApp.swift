@@ -506,8 +506,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if options.demo != nil, let spot = assets?.layout.pile {
             let songs = ["Night Drive", "Paper Moon", "Low Tide", "Static Bloom", "Glass Garden", "Slow Motion",
                          "Golden Hour", "Blue Room", "Weather Report", "Late Bus Home"]
+            var dice = DemoDice()   // the same pile every time, so two snapshots can be compared
             for i in 0..<options.demoPile {
-                model.pile.toss(title: songs[i % songs.count], artist: "Demo Band", onto: spot)
+                model.pile.toss(title: songs[i % songs.count], artist: "Demo Band", onto: spot, using: &dice)
             }
         }
         guard options.demo == nil, let data = UserDefaults.standard.data(forKey: Self.pileKey),
@@ -573,5 +574,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.artwork = image
             windows?.apply(model, animated: true)
         }
+    }
+}
+
+/// Random numbers that come out the same on every launch (SplitMix64), for the demo's card pile.
+private struct DemoDice: RandomNumberGenerator {
+    var state: UInt64 = 24
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
     }
 }

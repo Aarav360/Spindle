@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 @testable import SpindleCore
 
@@ -133,6 +134,29 @@ import Testing
             let png = try Data(contentsOf: Self.scenes.appending(path: "\(name)/\(f)"))
             // In a PNG's header, byte 24 is the bits per sample and byte 25 the kind: 0 is one channel.
             #expect(png.count > 26 && png[24] == 8 && png[25] == 0, "\(name)/\(f) still has colour: run scripts/pack-scene.py")
+        }
+    }
+
+    /// Blender writes a colour even where a picture is fully see-through. It is never drawn, but
+    /// it is a third of a tonearm frame's weight; scripts/pack-scene.py clears it.
+    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "greenhouse"])
+    func tonearmFramesHideNoColour(name: String) throws {
+        let layout = try Self.layout(name)
+        let frames = layout.arm.frames.map(\.file) + (layout.day?.arm ?? [])
+        for f in stride(from: 0, to: frames.count, by: 37).map({ frames[$0] }) {
+            let url = Self.scenes.appending(path: "\(name)/\(f)")
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            try #require(image.bitsPerPixel == 32 && image.alphaInfo == .last, "\(name)/\(f) isn't plain RGBA")
+            let data = try #require(image.dataProvider?.data as Data?)
+            var hidden = 0
+            for y in 0..<image.height {
+                let row = y * image.bytesPerRow
+                for x in 0..<image.width where data[row + x * 4 + 3] == 0 {
+                    if data[row + x * 4] != 0 || data[row + x * 4 + 1] != 0 || data[row + x * 4 + 2] != 0 { hidden += 1 }
+                }
+            }
+            #expect(hidden == 0, "\(name)/\(f) has colour under \(hidden) see-through pixels: run scripts/pack-scene.py")
         }
     }
 

@@ -75,7 +75,7 @@ current song's album art, and the stack on the right shows the last four songs p
   Spindle draws the wallpaper itself to cover them.
 - **Light on your Mac.** About 45 MB of memory (53 MB for the Close-Up, 105 MB for the Night Train
   with its moving view and up to about 145 MB with its curtains closed, 150 MB for the Greenhouse while its
-  day goes by, about 80 MB while that is paused, 100 MB by the Mac's clock and 53 MB at one fixed time, 23 MB on your own wallpaper) and
+  day goes by and about 55 MB whenever it rests: paused, hidden, at one fixed time, or between two pictures by the Mac's clock; 23 MB on your own wallpaper) and
   1% CPU or less while the record spins, lyrics included (the Greenhouse's day also keeps the graphics chip about
   4% busy). The spin runs in Core Animation, so the
   app does no work per frame. Only the curtains need more: most of one core for the two and a half
@@ -313,7 +313,8 @@ The Greenhouse is exported twice over: as it looks at dusk, then with `--day-onl
 Each exported scene is then packed by [`scripts/pack-scene.py`](scripts/pack-scene.py), which
 makes the files smaller without changing a pixel (except the Greenhouse's layers of light, which are
 compressed for the graphics chip with a difference too small to see): masks keep only their transparency, every PNG
-is squeezed as hard as PNG allows, and the scenes share one set of placeholder covers in
+is squeezed as hard as PNG allows, the colour Blender leaves under fully see-through pixels (never drawn, but a
+third of a tonearm frame's weight) is cleared, and the scenes share one set of placeholder covers in
 `App/Scenes/shared`.
 
 ## Measuring

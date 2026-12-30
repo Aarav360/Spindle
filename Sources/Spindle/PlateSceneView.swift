@@ -290,8 +290,8 @@ final class PlateSceneView: NSView, DesktopScene {
     /// plate stays as it is: the scene at dusk.
     private func startDay() {
         guard day == nil, !dayFailed, assets.layout.day != nil else { return }
-        guard let d = DayCycle(load: { [assets] in assets.dayRoom() }, layer: plateLayer, time: options.sky,
-                               second: assets.daySecond) else {
+        guard let room = assets.dayRoom(),
+              let d = DayCycle(room: room, layer: plateLayer, time: options.sky, second: assets.daySecond) else {
             dayFailed = true
             return
         }
@@ -308,9 +308,10 @@ final class PlateSceneView: NSView, DesktopScene {
     private func relight(_ light: DayLight) {
         guard let day = assets.layout.day else { return }
         // In steps too small to see, so the arm isn't drawn again for nothing.
-        let daylight = (light.daylight(on: day.table) * 100).rounded() / 100
+        let exact = light.daylight(on: day.table)
+        let daylight = (exact * 100).rounded() / 100
         arm.daylight = daylight
-        pile?.daylight = daylight
+        pile?.setDaylight(daylight, coming: exact > 0)
         let bright = light.brightness(of: day.wall) > 0.54
         if bright != brightWall {
             brightWall = bright

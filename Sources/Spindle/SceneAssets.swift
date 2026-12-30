@@ -174,10 +174,14 @@ final class SceneAssets {
     /// `daylight` runs from the scene's own light (0) to noon (1), for scenes with a moving day.
     func armFrame(_ index: Int, daylight: Double = 0) -> CGImage? {
         guard daylight > 0, let day = layout.day, day.arm.indices.contains(index) else {
+            if !dayArmCache.isEmpty { dayArmCache = [:] }   // by night the noon frames aren't needed
             return armFrame(index, layout.arm.frames.map(\.file), &armCache)
         }
         let noon = armFrame(index, day.arm, &dayArmCache)
-        guard daylight < 1 else { return noon }
+        guard daylight < 1 else {
+            if !armCache.isEmpty { armCache = [:] }   // nor the scene's own at noon
+            return noon
+        }
         return Self.blend(armFrame(index, layout.arm.frames.map(\.file), &armCache), noon, daylight)
     }
 

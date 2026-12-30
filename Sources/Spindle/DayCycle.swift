@@ -12,8 +12,16 @@ final class DayRoom {
     fileprivate let device: any MTLDevice
     fileprivate let queue: any MTLCommandQueue
     fileprivate let pipeline: any MTLComputePipelineState
-    fileprivate let textures: [any MTLTexture]
     fileprivate let gains: SIMD4<Float>
+    private let files: [URL]
+
+    /// The five pictures in graphics memory: 19 MB, so they are there only while a display is
+    /// drawing with them. Reading them again takes a few thousandths of a second.
+    fileprivate final class Pictures {
+        let textures: [any MTLTexture]
+        init(_ textures: [any MTLTexture]) { self.textures = textures }
+    }
+    private weak var held: Pictures?
 
     static let layers = ["lamps", "left", "right", "dome", "window"]
 
@@ -27,9 +35,9 @@ final class DayRoom {
             let library = try device.makeLibrary(source: Self.program, options: nil)
             guard let function = library.makeFunction(name: "day") else { throw CocoaError(.featureUnsupported) }
             pipeline = try device.makeComputePipelineState(function: function)
-            textures = try Self.layers.map { name in
+            files = try Self.layers.map { name in
                 guard let layer = day.layers[name] else { throw CocoaError(.fileNoSuchFile) }
-                return try Self.texture(base.appending(path: layer.file), device: device)
+                return base.appending(path: layer.file)
             }
         } catch {
             log.error("moving day: \(error.localizedDescription, privacy: .public)")
@@ -39,6 +47,19 @@ final class DayRoom {
         gains = SIMD4(gain("lamps"), gain("left"), gain("right"), gain("dome"))
         self.device = device
         self.queue = queue
+    }
+
+    /// The pictures, shared by every display that is drawing and let go with the last one.
+    fileprivate func pictures() -> Pictures? {
+        if let held { return held }
+        do {
+            let pictures = Pictures(try files.map { try Self.texture($0, device: device) })
+            held = pictures
+            return pictures
+        } catch {
+            log.error("moving day: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     /// Reads a picture in ASTC, which the graphics chip keeps compressed.
@@ -71,12 +92,16 @@ final class DayRoom {
 ///   cycle   a day in ten minutes, drawn ten times a second (the fastest thing in it, the moon,
 ///           moves about a pixel each time) while the music plays; it eases to a stop on pause
 ///   clock   the Mac's own time, drawn every 20 seconds, playing or not
-///   fixed   drawn once; then everything but the finished picture is let go
+///   fixed   drawn once
+///
+/// Whenever no new picture is due for a while (a still sky, the music paused, the scene hidden,
+/// between two pictures by the clock) everything but the picture on screen is let go: 43 MB on a
+/// MacBook Pro's display.
 @MainActor
 final class DayCycle {
-    private let load: () -> DayRoom?
-    /// `nil` once a still sky has been drawn, until it is needed again.
-    private var room: DayRoom?
+    private let room: DayRoom
+    /// The room's pictures, held while this display draws; `nil` while it rests.
+    private var pictures: DayRoom.Pictures?
     private let layer: CALayer
     /// Called with the light whenever a new picture is drawn.
     var onLight: ((DayLight) -> Void)?
@@ -109,11 +134,12 @@ final class DayCycle {
 
     private static let easing = 2.0   // seconds to stop or get going
 
-    /// `second` is where the ten-minute day was before, if it has been showing.
-    init?(load: @escaping () -> DayRoom?, layer: CALayer, time: SkyTime, second: Double?) {
-        guard let room = load() else { return nil }
-        self.load = load
+    /// `second` is where the ten-minute day was before, if it has been showing. `nil` if the
+    /// room's pictures can't be read.
+    init?(room: DayRoom, layer: CALayer, time: SkyTime, second: Double?) {
+        guard let pictures = room.pictures() else { return nil }
         self.room = room
+        self.pictures = pictures
         self.layer = layer
         self.time = time
         self.second = second ?? DayClock.start
@@ -183,6 +209,7 @@ final class DayCycle {
         guard let interval, !frozen else {
             timer?.invalidate()
             timer = nil
+            letGoSoon()
             return
         }
         guard timer == nil else { return }
@@ -246,8 +273,8 @@ final class DayCycle {
         outdated = false
         letGo?.invalidate()
         letGo = nil
-        if room == nil { room = load() }
-        guard let room else { return }
+        guard let pictures = pictures ?? room.pictures() else { return }
+        self.pictures = pictures
         if back == nil || drawing { back = makePicture(room.device) }
         guard let picture = back else { return log.error("moving day: no memory for its picture") }
 
@@ -261,7 +288,7 @@ final class DayCycle {
         // A compute pass: drawing it as a triangle would take 30 MB more, for the chip's own buffers.
         guard let buffer = room.queue.makeCommandBuffer(), let encoder = buffer.makeComputeCommandEncoder() else { return }
         encoder.setComputePipelineState(room.pipeline)
-        encoder.setTextures(room.textures + [picture.texture], range: 0..<room.textures.count + 1)
+        encoder.setTextures(pictures.textures + [picture.texture], range: 0..<pictures.textures.count + 1)
         encoder.setBytes(&hour, length: MemoryLayout<Hour>.stride, index: 0)
         encoder.dispatchThreads(MTLSize(width: picture.texture.width, height: picture.texture.height, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: 32, height: 16, depth: 1))
@@ -296,16 +323,20 @@ final class DayCycle {
         layer.contents = picture.surface
         onLight?(light)
         CATransaction.commit()
-        if case .fixed = time, letGo == nil {
-            // A still sky needs only the picture on screen. Not at once: the time may still be changing.
-            letGo = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.letGo = nil
-                    guard !self.drawing else { return }   // that picture will see to it
-                    self.room = nil
-                    self.back = nil
-                }
+        if timer == nil || time == .clock { letGoSoon() }
+    }
+
+    /// With no new picture due for a while, only the one on screen is needed. Not at once: the
+    /// time may still be changing, or the music about to play again.
+    private func letGoSoon() {
+        guard letGo == nil, pictures != nil || back != nil else { return }
+        letGo = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.letGo = nil
+                guard !self.drawing else { return }   // that picture will see to it
+                self.pictures = nil
+                self.back = nil
             }
         }
     }

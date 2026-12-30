@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Makes exported scenes smaller without changing a pixel (but for the day's pictures, below). scripts/export-scenes.sh runs it on
-each scene it exports; it is safe to run again on a scene that is already packed.
+"""Makes exported scenes smaller without changing what is drawn (but for the day's pictures, below).
+scripts/export-scenes.sh runs it on each scene it exports; it is safe to run again on a scene that is
+already packed.
 
 Usage: scripts/pack-scene.py App/Scenes/<name> ...
 
   masks        The app only uses a mask's transparency, but Blender writes the colour too. Each
                becomes a one-channel picture of the transparency alone: a quarter the size in
                memory and far smaller on disk.
-  every PNG    Packed again as tightly as PNG allows. Blender packs lightly; the pixels are
-               stored exactly as before, only squeezed harder.
+  every PNG    Packed again as tightly as PNG allows: each row stored the way that packs best, and
+               squeezed harder than Blender does. The pixels come out exactly as before, with one
+               exception: where a picture is fully see-through, Blender still writes a colour, which
+               is never drawn. That colour becomes black, and the tonearm frames, which are nine
+               tenths see-through, shrink by a third.
   day          The pictures of a moving day become ASTC, which the graphics chip keeps compressed:
                19 MB in memory instead of 119 MB. This one does change pixels, by about 1 part in
                190 on average, which doesn't show. Needs Xcode, for its TextureConverter.
@@ -22,6 +26,8 @@ import subprocess
 import sys
 import zlib
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from itertools import accumulate
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -64,52 +70,138 @@ def scanlines(chunks):
     return zlib.decompress(b"".join(data for kind, data in chunks if kind == b"IDAT"))
 
 
+# Arithmetic on whole rows at once: each byte of a row is a digit of one big number, and these keep
+# the digits from carrying into each other. Far faster than a Python loop over the bytes.
+
+@lru_cache(maxsize=None)
+def _digits(n):
+    return int.from_bytes(b"\x80" * n, "big"), int.from_bytes(b"\x7f" * n, "big"), int.from_bytes(b"\xfe" * n, "big")
+
+
+def _minus(a, b):
+    """a - b, byte by byte, each wrapping round at 256."""
+    n = len(a)
+    high, low, _ = _digits(n)
+    x, y = int.from_bytes(a, "big"), int.from_bytes(b, "big")
+    return (((x | high) - (y & low)) ^ ((x ^ ~y) & high)).to_bytes(n, "big")
+
+
+def _plus(a, b):
+    n = len(a)
+    high, low, _ = _digits(n)
+    x, y = int.from_bytes(a, "big"), int.from_bytes(b, "big")
+    return (((x & low) + (y & low)) ^ ((x ^ y) & high)).to_bytes(n, "big")
+
+
+def _halfway(a, b):
+    """(a + b) // 2, byte by byte."""
+    n = len(a)
+    _, _, even = _digits(n)
+    x, y = int.from_bytes(a, "big"), int.from_bytes(b, "big")
+    return ((x & y) + (((x ^ y) & even) >> 1)).to_bytes(n, "big")
+
+
+def _paeth(left, up, corner):
+    """PNG's fourth guess at a row: for each byte, whichever neighbour is nearest left + up - corner."""
+    out = bytearray(len(left))
+    for i, (a, b, c) in enumerate(zip(left, up, corner)):
+        da, db, dc = abs(b - c), abs(a - c), abs(a + b - c - c)
+        out[i] = a if da <= db and da <= dc else b if db <= dc else c
+    return out
+
+
+def pixels(header, raw):
+    """The rows of an 8-bit picture as its pixels, one `bytes` per row: PNG's row filters undone."""
+    width, height, _, colour = header[:4]
+    step = {0: 1, 2: 3, 4: 2, 6: 4}[colour]
+    stride = width * step
+    rows, above = [], bytes(stride)
+    for y in range(height):
+        at = y * (stride + 1)
+        kind, f = raw[at], raw[at + 1:at + 1 + stride]
+        if kind == 0:
+            row = f
+        elif kind == 1:   # each byte is stored less the one a pixel to its left
+            row = bytearray(stride)
+            for c in range(step):
+                row[c::step] = bytes(accumulate(f[c::step], lambda a, b: (a + b) & 255))
+            row = bytes(row)
+        elif kind == 2:   # less the one above
+            row = _plus(f, above)
+        elif kind == 3:   # less the average of the two
+            row = bytearray(stride)
+            for i in range(stride):
+                row[i] = (f[i] + (((row[i - step] if i >= step else 0) + above[i]) >> 1)) & 255
+            row = bytes(row)
+        elif kind == 4:   # less Paeth's guess
+            row = bytearray(stride)
+            for i in range(stride):
+                a, b, c = (row[i - step], above[i], above[i - step]) if i >= step else (0, above[i], 0)
+                da, db, dc = abs(b - c), abs(a - c), abs(a + b - c - c)
+                row[i] = (f[i] + (a if da <= db and da <= dc else b if db <= dc else c)) & 255
+            row = bytes(row)
+        else:
+            raise ValueError(f"unknown PNG filter {kind}")
+        rows.append(row)
+        above = row
+    return rows
+
+
+_SOLID = bytes(255 if a else 0 for a in range(256))   # see-through: 0, anything else: 255
+_SIZE = bytes(min(v, 256 - v) for v in range(256))    # how far a stored byte is from 0, either way
+
+
+def hidden_colour_cleared(row):
+    """An RGBA row with the colour of its fully see-through pixels set to black. That colour is
+    never drawn, and Blender leaves noise there, which is most of what such a picture weighs."""
+    alpha = row[3::4]
+    if 0 not in alpha:
+        return row
+    keep = int.from_bytes(alpha.translate(_SOLID), "big")
+    out = bytearray(row)
+    for c in range(3):
+        out[c::4] = (int.from_bytes(row[c::4], "big") & keep).to_bytes(len(alpha), "big")
+    return bytes(out)
+
+
+def filtered(rows, step):
+    """The rows as PNG stores them, each with whichever of PNG's five filters leaves it the
+    smallest numbers: the usual way to pick, and it packs well."""
+    out, above = [], bytes(len(rows[0]))
+    blank = bytes(step)
+    for row in rows:
+        if not any(row) and not any(above):   # an empty row under an empty row: every filter agrees
+            out.append(b"\0" + row)
+            above = row
+            continue
+        left, corner = blank + row[:-step], blank + above[:-step]
+        tries = (row, _minus(row, left), _minus(row, above), _minus(row, _halfway(left, above)),
+                 _minus(row, _paeth(left, above, corner)))
+        kind = min(range(5), key=lambda k: sum(tries[k].translate(_SIZE)))
+        out.append(bytes([kind]) + tries[kind])
+        above = row
+    return b"".join(out)
+
+
 def repack(path):
     """The same picture, packed harder. Returns the bytes saved."""
     before = os.path.getsize(path)
-    _, chunks = read_png(path)
-    packed = squeezed(scanlines(chunks))
+    header, chunks = read_png(path)
+    _, _, depth, colour, _, _, interlace = header
+    raw = scanlines(chunks)
+    tries = [raw]
+    if depth == 8 and colour in (0, 2, 4, 6) and not interlace:
+        rows = pixels(header, raw)
+        if colour == 6:
+            rows = [hidden_colour_cleared(r) for r in rows]
+        tries = [filtered(rows, {0: 1, 2: 3, 4: 2, 6: 4}[colour])]
+    packed = min((squeezed(t) for t in tries), key=len)
     first = next(i for i, (kind, _) in enumerate(chunks) if kind == b"IDAT")
     out = chunks[:first] + [(b"IDAT", packed)] + [c for c in chunks[first:] if c[0] != b"IDAT"]
     if 8 + sum(len(data) + 12 for _, data in out) >= before:
         return 0
     write_png(path, out)
     return before - os.path.getsize(path)
-
-
-def transparency(header, raw):
-    """The alpha channel of an 8-bit RGBA picture, one `bytes` per row. PNG stores each channel's
-    rows on their own terms, so only the alpha bytes need undoing."""
-    width, height = header[0], header[1]
-    stride = 1 + width * 4
-    rows, above = [], bytes(width)
-    for y in range(height):
-        at = y * stride
-        kind, a = raw[at], raw[at + 4:at + stride:4]
-        if kind == 0:
-            row = bytes(a)
-        elif kind == 2:   # up
-            row = bytes((v + u) & 255 for v, u in zip(a, above))
-        else:
-            row, left, corner = bytearray(width), 0, 0
-            for x in range(width):
-                up = above[x]
-                if kind == 1:     # sub
-                    guess = left
-                elif kind == 3:   # average
-                    guess = (left + up) >> 1
-                elif kind == 4:   # Paeth
-                    p = left + up - corner
-                    dl, du, dc = abs(p - left), abs(p - up), abs(p - corner)
-                    guess = left if dl <= du and dl <= dc else up if du <= dc else corner
-                else:
-                    raise ValueError(f"unknown PNG filter {kind}")
-                left = row[x] = (a[x] + guess) & 255
-                corner = up
-            row = bytes(row)
-        rows.append(row)
-        above = row
-    return rows
 
 
 def alpha_only(path):
@@ -122,7 +214,7 @@ def alpha_only(path):
         print(f"  left alone (not plain 8-bit RGBA): {path}")
         return 0
     before = os.path.getsize(path)
-    rows = transparency(header, scanlines(chunks))
+    rows = [r[3::4] for r in pixels(header, scanlines(chunks))]
     plain = b"".join(b"\0" + r for r in rows)
     sub = b"".join(b"\1" + bytes([r[0]]) + bytes((b - a) & 255 for a, b in zip(r, r[1:])) for r in rows)
     up = b"".join(b"\2" + bytes((v - u) & 255 for v, u in zip(r, above))
@@ -164,7 +256,11 @@ def graphics_picture(path):
 
 def same_picture(a, b):
     (ha, ca), (hb, cb) = read_png(a), read_png(b)
-    return ha == hb and scanlines(ca) == scanlines(cb)
+    if ha != hb:
+        return False
+    if ha[2] != 8 or ha[3] not in (0, 2, 4, 6) or ha[6]:
+        return scanlines(ca) == scanlines(cb)
+    return pixels(ha, scanlines(ca)) == pixels(hb, scanlines(cb))   # however each is packed
 
 
 def share_covers(scene):

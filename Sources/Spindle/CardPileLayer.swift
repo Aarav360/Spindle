@@ -17,16 +17,56 @@ final class CardPileLayer {
     private let pile: SceneLayout.Pile
     private let camera: SceneCamera
     private let assets: SceneAssets
-    private var shown: [Int: (card: CALayer, shadow: CALayer, noon: CALayer?)] = [:]
+    private var shown: [Int: (card: CALayer, shadow: CALayer, noon: CALayer?, song: PileCard)] = [:]
     /// How far the cards are from the scene's own light (0) to noon (1), for scenes with a moving day.
-    var daylight = 0.0 {
-        didSet {
-            guard daylight != oldValue else { return }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for card in shown.values { card.noon?.opacity = Float(daylight) }
-            CATransaction.commit()
+    private(set) var daylight = 0.0
+    private var dropNoon: Timer?
+
+    /// Sets `daylight`. Each card's noon picture is as big again as the card, and at night it is
+    /// not seen at all, so the cards only have one while there is daylight. `coming` says some is
+    /// on its way (the sky is turning, too little to show yet): the pictures are then drawn a
+    /// card at a time, so that dawn finds them ready.
+    func setDaylight(_ new: Double, coming: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if new > 0 || coming {
+            dropNoon?.invalidate()
+            dropNoon = nil
+            var left = new > 0 ? Int.max : 1
+            for id in order where left > 0 && shown[id]?.noon == nil {
+                addNoon(to: id)
+                left -= 1
+            }
+        } else if dropNoon == nil, shown.values.contains(where: { $0.noon != nil }) {
+            // Not at once: the hour may be on its way back, under a slider in Settings.
+            dropNoon = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.dropNoon = nil
+                    for id in self.order {
+                        self.shown[id]?.noon?.removeFromSuperlayer()
+                        self.shown[id]?.noon = nil
+                    }
+                }
+            }
         }
+        if new != daylight {
+            daylight = new
+            for card in shown.values { card.noon?.opacity = Float(new) }
+        }
+        CATransaction.commit()
+    }
+
+    /// The same card in daylight, laid over it as the day comes.
+    private func addNoon(to id: Int) {
+        guard let entry = shown[id], entry.noon == nil, let map = assets.dayPileLight else { return }
+        let rest = pile.pose(of: entry.song)
+        let l = CALayer()
+        Self.prepare(l, size: texture)
+        l.contents = cardImage(entry.song) { [self] u, v in light(at: rest.point(u, v, size: pile.cardSize), from: map) }
+        l.opacity = Float(daylight)
+        entry.card.addSublayer(l)
+        shown[id]?.noon = l
     }
     private var order: [Int] = []
     private let shadowImage: CGImage?
@@ -100,17 +140,9 @@ final class CardPileLayer {
         face.contents = lit
         layer.addSublayer(shadow)
         layer.addSublayer(face)
-        var noon: CALayer?
-        if let map = assets.dayPileLight {   // the same card in daylight, laid over it as the day comes
-            let l = CALayer()
-            Self.prepare(l, size: texture)
-            l.contents = cardImage(card) { [self] u, v in light(at: rest.point(u, v, size: pile.cardSize), from: map) }
-            l.opacity = Float(daylight)
-            face.addSublayer(l)
-            noon = l
-        }
-        shown[card.id] = (face, shadow, noon)
+        shown[card.id] = (face, shadow, nil, card)
         order.append(card.id)
+        if daylight > 0 { addNoon(to: card.id) }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
