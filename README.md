@@ -208,7 +208,7 @@ brew install --cask kaset
 ```
 
 1. Open **Settings…** from the menu bar icon (⌘,) and under **Music App** pick your app, or
-   **Automatic** for whichever of the three is playing. Kaset is picked to begin with.
+   **Automatic** (picked to begin with) for whichever of the three is playing.
 2. Play a song. macOS asks whether Spindle may control the app: click **Allow**. If you
    said no, turn it on in System Settings › Privacy & Security › Automation.
 

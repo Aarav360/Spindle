@@ -199,9 +199,9 @@ final class Settings {
 
     /// Which settings the menu bar menu shows as shortcuts. None by default: the menu is
     /// just the song, Settings… and Quit.
-    /// Kaset until changed: it was the only choice at first.
+    /// Automatic until changed, so whichever app someone already uses just works.
     var musicSource: MusicSource {
-        get { defaults.string(forKey: "musicSource").flatMap(MusicSource.init(rawValue:)) ?? .kaset }
+        get { defaults.string(forKey: "musicSource").flatMap(MusicSource.init(rawValue:)) ?? .automatic }
         set {
             let old = musicSource
             if newValue == .browser, old != .browser { previousMusicSource = old }
