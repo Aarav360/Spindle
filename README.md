@@ -6,6 +6,9 @@ Spindle turns your Mac's desktop into a rendered listening room. The song you're
 shows up on the record label and on the sleeve leaning against the wall, the record spins,
 and the tonearm moves across it as the song plays.
 
+**[Download Spindle](https://github.com/Aarav360/Spindle/releases/latest/download/Spindle.zip)** (96 MB, Apple silicon, macOS 14 or later), then see
+[Setup](#setup).
+
 ![The Listening Room](art/previews/room-wide-full.png)
 
 It follows Apple Music, Spotify, YouTube Music (through
@@ -122,23 +125,35 @@ The app is 102 MB on disk, nearly all of it the rendered scenes.
 ## Requirements
 
 - A Mac with Apple silicon, running macOS 14 or later
-- Apple's command-line tools (Swift 6, or Xcode 16 or later) to build the app. Check with
-  `swift --version`; if that doesn't work, install them and wait for the installer to finish:
-  ```bash
-  xcode-select --install
-  ```
 - Somewhere to play music: see the two setups below
 
 ## Setup
 
-Spindle can follow music in one of two ways. Do steps 1 and 2, then **one** of A or B.
+Install the app (steps 1 and 2), then connect your music with **one** of A or B.
 
 | If you listen in | Follow |
 |---|---|
 | **Google Chrome** (for example Spotify at open.spotify.com) | [A: music in the browser](#a-music-in-the-browser-chrome) |
 | **A Mac app**: Spotify, Apple Music or Kaset | [B: music in an app](#b-music-in-an-app) |
 
-### 1. Get the code
+### 1. Download
+
+Download [Spindle.zip](https://github.com/Aarav360/Spindle/releases/latest/download/Spindle.zip), open it and drag
+**Spindle** into your Applications folder.
+
+### 2. Open it
+
+Open Spindle. macOS blocks it the first time, because the app isn't notarized. Go to System
+Settings › Privacy & Security, scroll down and click **Open Anyway**. You only do this once
+for each version.
+
+Spindle lives in the menu bar (a disc icon), with no Dock icon.
+
+### Or build it yourself
+
+You need Apple's command-line tools (Swift 6, or Xcode 16 or later). Check with
+`swift --version`; if that doesn't work, run `xcode-select --install` and wait for the
+installer to finish.
 
 ```bash
 git clone https://github.com/Aarav360/Spindle.git
@@ -148,16 +163,13 @@ git clone https://github.com/Aarav360/Spindle.git
 cd Spindle
 ```
 
-### 2. Build and run
-
 ```bash
 scripts/build-app.sh --run
 ```
 
-This builds `build/Spindle.app` and opens it. It lives in the menu bar (a disc icon), with
-no Dock icon. Keep the `Spindle` folder: the app is inside it.
-
-A message that Spindle Toggle was skipped is fine. That's an optional extra for Kaset users.
+This builds `build/Spindle.app` and opens it. Keep the `Spindle` folder: the app is inside
+it. A message that Spindle Toggle was skipped is fine. That's an optional extra for Kaset
+users.
 
 ### A. Music in the browser (Chrome)
 
@@ -212,13 +224,17 @@ brew install --cask kaset
 2. Play a song. macOS asks whether Spindle may control the app: click **Allow**. If you
    said no, turn it on in System Settings › Privacy & Security › Automation.
 
-The app is signed ad hoc unless your Mac has an Apple Development certificate (add your
+If you build it yourself, the app is signed ad hoc unless your Mac has an Apple Development certificate (add your
 Apple ID in Xcode › Settings › Accounts for a free one). With ad hoc signing, each rebuild
 loses that permission, and macOS asks again: click **Allow**.
 
 ### Updating
 
-Quit Spindle from its menu, then in the `Spindle` folder:
+Quit Spindle from its menu. If you downloaded it, download it again and replace the copy in
+Applications. If the song stops showing afterwards, turn Spindle back on in System Settings ›
+Privacy & Security › Automation.
+
+If you built it yourself, run these in the `Spindle` folder:
 
 ```bash
 git pull
@@ -228,7 +244,7 @@ git pull
 scripts/build-app.sh --run
 ```
 
-The Chrome extension updates and reloads itself after a rebuild.
+The Chrome extension updates and reloads itself after an update.
 
 ## Spindle Toggle
 
@@ -245,7 +261,7 @@ control the two apps.
   Spotify has been tried; others may not work as well.
 - **The Spotify Mac app** hasn't been tried live.
 - **A second display** hasn't been checked by hand.
-- **Built from source.** There's no ready-made, notarized download.
+- **Not notarized.** macOS blocks a downloaded copy until you allow it.
 - **"Show desktop"** uses a private Dock call, which would rule out the Mac App Store.
 
 ## Development
