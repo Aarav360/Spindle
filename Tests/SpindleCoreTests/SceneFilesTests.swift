@@ -91,4 +91,25 @@ import Testing
             #expect(try Self.layout(name).scenery == nil)
         }
     }
+
+    /// The app only uses a mask's transparency; one that still has its colour takes four times
+    /// the memory. scripts/pack-scene.py strips it.
+    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "turntable-only"])
+    func masksHoldOnlyTransparency(name: String) throws {
+        let layout = try Self.layout(name)
+        let masks = layout.sleeves.map(\.mask) + [layout.card?.mask, layout.scenery?.mask].compactMap { $0 }
+        for f in masks {
+            let png = try Data(contentsOf: Self.scenes.appending(path: "\(name)/\(f)"))
+            // In a PNG's header, byte 24 is the bits per sample and byte 25 the kind: 0 is one channel.
+            #expect(png.count > 26 && png[24] == 8 && png[25] == 0, "\(name)/\(f) still has colour: run scripts/pack-scene.py")
+        }
+    }
+
+    /// One set of stand-in covers, not a copy in every scene.
+    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "turntable-only"])
+    func standInCoversAreShared(name: String) throws {
+        for f in try Self.layout(name).placeholderCovers.values {
+            #expect(f.hasPrefix("../shared/covers/"), "\(name) has its own \(f): run scripts/pack-scene.py")
+        }
+    }
 }

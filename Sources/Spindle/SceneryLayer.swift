@@ -17,7 +17,7 @@ final class SceneryLayer {
 
     init?(assets: SceneAssets) {
         guard let scenery = assets.layout.scenery,
-              let mask = SceneAssets.image(assets.base.appending(path: scenery.mask)),
+              let mask = SceneAssets.mask(assets.base.appending(path: scenery.mask)),
               let still = SceneAssets.image(assets.base.appending(path: scenery.still), decodeNow: false) else { return nil }
         let rect = assets.layout.pixelRect(scenery.maskRect)
         layer.frame = rect

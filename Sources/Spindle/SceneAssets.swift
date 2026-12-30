@@ -19,6 +19,11 @@ final class SceneAssets {
     /// How card stock lying where the card pile goes is lit; `nil` if the scene has no pile.
     let pileLight: PixelMap?
 
+    /// Where the stand-in covers are, by sleeve name. Scenes share one set (`../shared/covers`).
+    var placeholderURLs: [String: URL] {
+        layout.placeholderCovers.mapValues { base.appending(path: $0).standardizedFileURL }
+    }
+
     private var armCache: [Int: CGImage] = [:]
 
     private init(base: URL, layout: SceneLayout, plate: CGImage) {
@@ -26,9 +31,9 @@ final class SceneAssets {
         self.layout = layout
         self.plate = plate
         plan = ArmPlan(layout.arm)
-        masks = layout.sleeves.map { Self.image(base.appending(path: $0.mask)) }
+        masks = layout.sleeves.map { Self.mask(base.appending(path: $0.mask)) }
         placeholders = layout.placeholderCovers.compactMapValues { Self.image(base.appending(path: $0)) }
-        cardMask = layout.card.flatMap { Self.image(base.appending(path: $0.mask)) }
+        cardMask = layout.card.flatMap { Self.mask(base.appending(path: $0.mask)) }
         let light = Self.wallBrightness(base.appending(path: layout.plate), layout: layout)
         wallLight = Self.wallLight(brightness: light)
         pileLight = layout.pile.flatMap { Self.image(base.appending(path: $0.light)) }.flatMap { PixelMap($0) }
@@ -164,6 +169,20 @@ final class SceneAssets {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: decodeNow,
                                                         kCGImageSourceShouldCache: cache] as CFDictionary)
+    }
+
+    /// A mask: where a sleeve, the card or a window shows. Scenes keep these as one-channel
+    /// pictures of the transparency alone (scripts/pack-scene.py), handed to Core Animation as
+    /// image masks: a quarter of the memory of a picture with colour. A mask that still has its
+    /// colour, straight from Blender, is used as it is.
+    nonisolated static func mask(_ url: URL) -> CGImage? {
+        guard let picture = image(url, decodeNow: false, cache: false) else { return nil }
+        guard picture.alphaInfo == .none, picture.bitsPerComponent == 8, picture.bitsPerPixel == 8 else { return image(url) }
+        // The samples exactly as stored: no colour matching, which would shift soft edges.
+        guard let samples = picture.dataProvider?.data, let provider = CGDataProvider(data: samples) else { return nil }
+        // An image mask counts 0 as solid; `decode` turns that round, so 255 is.
+        return CGImage(maskWidth: picture.width, height: picture.height, bitsPerComponent: 8, bitsPerPixel: 8,
+                       bytesPerRow: picture.bytesPerRow, provider: provider, decode: [1, 0], shouldInterpolate: true)
     }
 }
 

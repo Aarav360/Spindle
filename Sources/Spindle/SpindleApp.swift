@@ -266,7 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeMonitor() -> NowPlayingMonitor {
         if let state = options.demo {
             // A placeholder cover stands in for album art, read from disk, not the network.
-            let art = assets?.base.appending(path: "covers/recent-3.png").absoluteString ?? ""
+            let covers = assets?.placeholderURLs ?? [:]
+            let art = covers["recent-3"]?.absoluteString ?? ""
             let song = options.demoSong.map { $0.replacingOccurrences(of: "\"", with: "") }
             let title = song.first ?? "Demo Track", artist = song.count > 1 ? song[1] : "Spindle demo"
             let length = song.count > 2 ? Double(song[2]) ?? 240 : 240
@@ -278,8 +279,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let taps = options.demoTaps
                 return NowPlayingMonitor(fetch: { _ in Self.tappedDemo(json: json, taps: taps) }, candidates: { [.kaset] })
             }
-            if let cycle = options.demoCycle, let base = assets?.base {
-                return NowPlayingMonitor(fetch: { _ in Self.cyclingDemo(cycle: cycle, covers: base.appending(path: "covers")) },
+            if let cycle = options.demoCycle, assets != nil {
+                return NowPlayingMonitor(fetch: { _ in Self.cyclingDemo(cycle: cycle, covers: covers) },
                                          candidates: { [.kaset] })
             }
             return NowPlayingMonitor(fetch: { _ in try PlayerInfoParser.parse(json) }, candidates: { [.kaset] })
@@ -392,7 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// For `--demo-cycle`: songs taking turns, each near its end when the next comes, and
     /// each reported paused for its first 1.5 s, as Kaset does while a song loads.
-    private nonisolated static func cyclingDemo(cycle: Double, covers: URL) -> NowPlaying? {
+    private nonisolated static func cyclingDemo(cycle: Double, covers: [String: URL]) -> NowPlaying? {
         let songs = [("Night Drive", "The Placeholders", "now-playing"), ("Paper Moon", "Demo Band", "recent-0"),
                      ("Low Tide", "Sample Sisters", "recent-1"), ("Static Bloom", "The Fakes", "recent-2")]
         let elapsed = Date().timeIntervalSince(demoStart)
@@ -403,7 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let duration = cycle + 1   // each song ends as the next comes, so the arm swings back
         let position = loading ? 0 : t
         return NowPlaying(track: Track(title: song.0, artist: song.1, album: "",
-                                       artworkURL: covers.appending(path: "\(song.2).png"), id: "demo-\(n)"),
+                                       artworkURL: covers[song.2], id: "demo-\(n)"),
                           state: loading ? .paused : .playing, position: position, duration: duration)
     }
 

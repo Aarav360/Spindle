@@ -291,6 +291,11 @@ re-renders just the card pile's light into an existing export, in a few seconds.
 `wide`, `mid` or `close`; `--turntable-only` renders just the turntable on a transparent
 background with its own shadow.
 
+Each exported scene is then packed by [`scripts/pack-scene.py`](scripts/pack-scene.py), which
+makes the files smaller without changing a pixel: masks keep only their transparency, every PNG
+is squeezed as hard as PNG allows, and the scenes share one set of placeholder covers in
+`App/Scenes/shared`.
+
 ## Measuring
 
 [`tools/measure/measure.swift`](tools/measure/measure.swift) samples memory, CPU and

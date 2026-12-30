@@ -11,7 +11,9 @@
 #   turntable-only   just the turntable, transparent, for "on my wallpaper"
 #                    (shares the listening room's camera and tonearm frames)
 #
-# Each export starts from scratch; logs go to $TMPDIR/turntable-export.
+# Each export starts from scratch; logs go to $TMPDIR/turntable-export. Every scene is then
+# packed (scripts/pack-scene.py): the same pixels in smaller files, with one shared set of the
+# stand-in covers in App/Scenes/shared.
 set -euo pipefail
 cd "${0:A:h}/.."
 B=/Applications/Blender.app/Contents/MacOS/Blender
@@ -71,5 +73,6 @@ for s in $scenes; do
       sed -i '' 's#"arm/#"../listening-room/arm/#' "App/Scenes/$s/scene.json" ;;
     *) echo "unknown scene: $s"; exit 1 ;;
   esac
+  python3 scripts/pack-scene.py "App/Scenes/$s"
 done
 du -sh App/Scenes/*

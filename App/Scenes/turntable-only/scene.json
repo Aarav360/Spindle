@@ -1031,10 +1031,10 @@
   "endAngle": -137.269
  },
  "placeholderCovers": {
-  "now-playing": "covers/now-playing.png",
-  "recent-0": "covers/recent-0.png",
-  "recent-1": "covers/recent-1.png",
-  "recent-2": "covers/recent-2.png",
-  "recent-3": "covers/recent-3.png"
+  "now-playing": "../shared/covers/now-playing.png",
+  "recent-0": "../shared/covers/recent-0.png",
+  "recent-1": "../shared/covers/recent-1.png",
+  "recent-2": "../shared/covers/recent-2.png",
+  "recent-3": "../shared/covers/recent-3.png"
  }
 }
