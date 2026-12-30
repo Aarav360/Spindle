@@ -52,12 +52,13 @@ current song's album art, and the stack on the right shows the last four songs p
 | Scene | What it is |
 |---|---|
 | **Listening Room** | The room in the evening |
-| **Late Night** | The same room lit only by the lamp and candles |
-| **Close-Up** | In close on the turntable and the song card |
 | **Night Train** | A sleeper cabin with mountains, villages and pines going by. The song card is a train ticket |
 | **Greenhouse** | A potting bench at dusk among monstera, orchids, ferns and trailing pothos, with a day going by outside. The song card is a plant label in a little pot |
 | **On your own wallpaper** | Just the turntable, standing at the bottom of your wallpaper |
 
+- **Late Night** is a second look for the Listening Room: the same room lit only by the lamp
+  and candles.
+- **Close-Up** is another: in close on the turntable and the song card.
 - **The train** moves while music plays. On pause it glides to a stop and the curtains draw
   closed. Settings › Scene can keep them open.
 - **The Greenhouse's sky** is yours to pick in Settings › Scene: a whole day every ten minutes
