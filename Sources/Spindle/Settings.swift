@@ -47,6 +47,7 @@ enum SceneChoice: String, CaseIterable {
     case lateNight = "late-night"
     case closeUp = "close-up"
     case nightTrain = "night-train"
+    case greenhouse
 
     var title: String {
         switch self {
@@ -54,11 +55,44 @@ enum SceneChoice: String, CaseIterable {
         case .lateNight: return "Late Night"
         case .closeUp: return "Close-Up"
         case .nightTrain: return "Night Train"
+        case .greenhouse: return "Greenhouse"
         }
     }
 
     /// The Listening Room's three looks, which Settings offers together as one scene.
     static let roomLooks: [SceneChoice] = [.listeningRoom, .lateNight, .closeUp]
+}
+
+/// What the sky outside the Greenhouse does.
+enum SkyMode: String, CaseIterable, Identifiable {
+    case cycle, clock, fixed
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .cycle: return "A day every 10 minutes"
+        case .clock: return "Match the time on my Mac"
+        case .fixed: return "Stay at one time"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .cycle: return "The sky moves while the music plays, and stops when it pauses"
+        case .clock: return "Daylight by day and stars at night, with sunrise about 6 am and sunset about 6 pm"
+        case .fixed: return "You choose the time, and the sky stands still"
+        }
+    }
+
+    /// For under its small picture.
+    var shortTitle: String {
+        switch self {
+        case .cycle: return "10 Min"
+        case .clock: return "Mac Time"
+        case .fixed: return "One Time"
+        }
+    }
 }
 
 /// Settings that can also be shown as shortcuts in the menu bar menu.
@@ -142,6 +176,18 @@ final class Settings {
     var closeCurtains: Bool {
         get { defaults.object(forKey: "closeCurtains") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "closeCurtains") }
+    }
+
+    /// What the sky does in scenes with a moving day (the Greenhouse).
+    var skyMode: SkyMode {
+        get { defaults.string(forKey: "skyMode").flatMap(SkyMode.init(rawValue:)) ?? .cycle }
+        set { defaults.set(newValue.rawValue, forKey: "skyMode") }
+    }
+
+    /// The hour, 0 to 24, the sky stays at when it is `.fixed`. Dusk until changed.
+    var skyHour: Double {
+        get { (defaults.object(forKey: "skyHour") as? Double).map { min(max($0, 0), 24) } ?? 18.75 }
+        set { defaults.set(newValue, forKey: "skyHour") }
     }
 
     /// Cover the desktop icons and widgets with the scene. Only hides them from view:

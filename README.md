@@ -22,6 +22,10 @@ current song's album art, and the stack on the right shows the last four songs p
 
 *Night Train: lyrics on the panel, and the song on a train ticket.*
 
+![Greenhouse](art/previews/greenhouse.png)
+
+*Greenhouse: lyrics on the fogged glass, and the song on a plant label.*
+
 | Late Night | Close-Up | On your own wallpaper |
 |---|---|---|
 | ![Late Night](art/previews/room-late-night.png) | ![Close-Up](art/previews/room-close-up.png) | ![Wallpaper mode](art/previews/wallpaper-mode.png) |
@@ -51,11 +55,16 @@ current song's album art, and the stack on the right shows the last four songs p
   while paused (keep showing, dim, fade out, hide, or show "Paused"), and the wall line's
   font, weight, size, colour, opacity, shadow or glow and alignment, with a live preview on
   the scene's wall.
-- **Four scenes, or your own wallpaper.** The Listening Room (evening), Late Night (the same
-  room lit only by the lamp and candles), Close-Up (in on the turntable and the card) and Night
+- **Five scenes, or your own wallpaper.** The Listening Room (evening), Late Night (the same
+  room lit only by the lamp and candles), Close-Up (in on the turntable and the card), Greenhouse
+  (a potting bench at dusk among monstera, orchids, ferns and trailing pothos, where the song card is
+  a plant label in a little pot, and a day goes by outside) and Night
   Train (a sleeper cabin with mountains, villages and pines going by outside, where the song card is a
   train ticket). The train moves while music plays; on pause it glides to a stop and the
-  curtains draw closed (Settings › Scene can keep them open). Or just the turntable, standing at
+  curtains draw closed (Settings › Scene can keep them open). In the Greenhouse, Settings › Scene
+  picks the sky: a whole day every ten minutes while music plays, the same time as your Mac's clock, or one
+  time you choose. The lamps carry the night, the sun throws leaf shadows
+  by day. Or just the turntable, standing at
   the bottom of your own wallpaper.
 - **Every display, or one.** Pick which displays show the scene.
 - **Hide desktop icons and widgets.** One switch for an uninterrupted view. Nothing is moved
@@ -65,8 +74,10 @@ current song's album art, and the stack on the right shows the last four songs p
   click shows the desktop and the next brings your windows back. Turn it off and they're back. On your own wallpaper,
   Spindle draws the wallpaper itself to cover them.
 - **Light on your Mac.** About 45 MB of memory (53 MB for the Close-Up, 105 MB for the Night Train
-  with its moving view and up to about 145 MB with its curtains closed, 23 MB on your own wallpaper) and
-  well under 1% CPU while the record spins, lyrics included. The spin runs in Core Animation, so the
+  with its moving view and up to about 145 MB with its curtains closed, 150 MB for the Greenhouse while its
+  day goes by, about 80 MB while that is paused, 100 MB by the Mac's clock and 53 MB at one fixed time, 23 MB on your own wallpaper) and
+  1% CPU or less while the record spins, lyrics included (the Greenhouse's day also keeps the graphics chip about
+  4% busy). The spin runs in Core Animation, so the
   app does no work per frame. Only the curtains need more: most of one core for the two and a half
   seconds they move. It stops completely when windows
   cover the record, the display sleeps, the screen is locked, or the music is paused.
@@ -76,7 +87,7 @@ current song's album art, and the stack on the right shows the last four songs p
 - **Menu bar only.** No Dock icon. The menu is just the current song, **Settings…** (⌘,) and
   Quit (plus a link to open your music app, or the permission setting, when needed).
   Settings has a search field and a sidebar of sections under a banner of your current
-  scene and song: Scene (the Listening Room, with a small picture of each of its three looks below it, the Night Train, or your own wallpaper), Music App (Kaset, Apple Music, Spotify,
+  scene and song: Scene (the Listening Room, with a small picture of each of its three looks below it, the Night Train, the Greenhouse, with its three skies below it the same way, or your own wallpaper), Music App (Kaset, Apple Music, Spotify,
   Automatic or Browser), Now Playing (song card, card pile, recent sleeves), Lyrics, Desktop (hiding icons), Displays, Menu Bar
   (which options also show in the menu as one-click shortcuts) and General (Open at Login).
   Choices are remembered.
@@ -223,8 +234,9 @@ build/Spindle.app/Contents/MacOS/Spindle --demo paused --lyrics wall --lyric "Ho
 build/Spindle.app/Contents/MacOS/Spindle --front --demo playing --demo-cycle 8   # watch song changes, one every 8 s
 build/Spindle.app/Contents/MacOS/Spindle --front --demo playing --demo-taps 4,4.5,8,11   # watch pause and play
 build/Spindle.app/Contents/MacOS/Spindle --front --demo playing --demo-cycle 4 --demo-pile 10   # watch cards tossed onto a pile
+build/Spindle.app/Contents/MacOS/Spindle --demo playing --scene greenhouse --sky fixed --hour 13.5 --snapshot noon.png   # any hour, or --sky clock or cycle
 build/Spindle.app/Contents/MacOS/Spindle --source browser --follow-music-tab   # follow the first music tab, just this run
-swift test                                             # 101 tests
+swift test                                             # 122 tests
 ```
 
 ## How it works
@@ -247,6 +259,10 @@ Chrome tab ──extension: media session + <video>/<audio>, sent on change─�
   - `curtains`: the Night Train's, 96 pictures from drawn back to closed, decoded in the background
     just ahead of the sweep. Like the tonearm they chase where they should be, so pressing play
     part way turns them round
+  - `day` (the Greenhouse): takes over the plate. The room is five renders, each lit by one thing alone
+    (lamps, sun from the left, sun from the right, skylight, and what shows through the glass), added
+    up by the graphics chip for the hour over a sky it paints itself: ten times a second in the ten-minute day, every 20 seconds by the clock, once for a fixed time. `DayClock`
+    says what the light is when; the tonearm and old cards fade between night and noon pictures
   - `sleeves`: album art in a perspective layer per sleeve, multiplied with the plate and
     cut to the visible part with a mask
   - `card`: the song and artist, printed into an image when the song changes and placed on
@@ -267,8 +283,8 @@ so nothing is redrawn between lines.
 primitives, procedural materials and four CC0 texture scans from [Poly Haven](https://polyhaven.com)
 ([credits](art/textures/CREDITS.md)). Edit the script rather than the saved `.blend`, which is
 rebuilt from it. The turntable, sleeves, card and export are shared; what is around them is in
-[`listening_room.py`](art/scene/listening_room.py) and [`night_train.py`](art/scene/night_train.py),
-picked with `--place room` or `--place train`.
+[`listening_room.py`](art/scene/listening_room.py), [`night_train.py`](art/scene/night_train.py) and
+[`greenhouse.py`](art/scene/greenhouse.py), picked with `--place room`, `--place train` or `--place greenhouse`.
 
 Preview a render:
 
@@ -280,7 +296,7 @@ Preview a render:
 Re-export the scenes the app uses (the Night Train takes about nine minutes on an M5 Pro; name the ones you want):
 
 ```bash
-scripts/export-scenes.sh                     # listening-room, late-night, close-up, night-train, turntable-only
+scripts/export-scenes.sh                     # listening-room, late-night, close-up, night-train, greenhouse, turntable-only
 scripts/export-scenes.sh late-night
 ```
 
@@ -291,8 +307,12 @@ re-renders just the card pile's light into an existing export, in a few seconds.
 `wide`, `mid` or `close`; `--turntable-only` renders just the turntable on a transparent
 background with its own shadow.
 
+The Greenhouse is exported twice over: as it looks at dusk, then with `--day-only` and `--arm-day`
+(see [`day_cycle.py`](art/scene/day_cycle.py)) as the layers of light its moving day is made of.
+
 Each exported scene is then packed by [`scripts/pack-scene.py`](scripts/pack-scene.py), which
-makes the files smaller without changing a pixel: masks keep only their transparency, every PNG
+makes the files smaller without changing a pixel (except the Greenhouse's layers of light, which are
+compressed for the graphics chip with a difference too small to see): masks keep only their transparency, every PNG
 is squeezed as hard as PNG allows, and the scenes share one set of placeholder covers in
 `App/Scenes/shared`.
 
@@ -307,7 +327,7 @@ swift tools/measure/measure.swift Spindle Kaset --minutes 5 --interval 5
 
 ## Status
 
-Working: reading Kaset, Apple Music, Spotify and a Chrome tab, four scenes and the wallpaper mode with live album art, recent covers,
+Working: reading Kaset, Apple Music, Spotify and a Chrome tab, five scenes and the wallpaper mode with live album art, recent covers,
 tonearm, spin and freezing when hidden, the song card, synced lyrics, display choice and
 Open at Login (from the built app).
 

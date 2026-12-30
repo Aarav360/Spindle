@@ -23,6 +23,8 @@ struct SceneOptions: Equatable {
     var songCard = true
     /// Whether curtains (the Night Train's) close while the music is paused.
     var curtains = true
+    /// What time it is outside, in scenes with a moving day (the Greenhouse).
+    var sky = SkyTime.cycle()
     var lyrics: LyricsStyle = .off
     var wallLyric: WallLyricStyle = .default
     var paused = PausedLyrics()
@@ -32,7 +34,8 @@ struct SceneOptions: Equatable {
 /// standing on the user's own wallpaper at the bottom of the screen.
 ///
 /// Layers, bottom to top, all in the plate's pixel coordinates (origin bottom left):
-///   plate        the Blender render, with blank sleeves, a blank label and no arm
+///   plate        the Blender render, with blank sleeves, a blank label and no arm; in the
+///                Greenhouse, the same room drawn by `DayCycle` for the hour it is there
 ///   scenery      the view through the window, sliding past (the Night Train only)
 ///   curtains     drawn across the window while the music is paused (the Night Train only)
 ///   sleeves      album art warped onto each sleeve front, multiplied with the plate so
@@ -79,7 +82,7 @@ final class PlateSceneView: NSView, DesktopScene {
     private let subtitle = CALayer()
     private var lyric: String?
     /// What the wall lyric layer shows now, so it is only drawn again when that changes.
-    private var wallDrawn: (text: String?, style: WallLyricStyle)?
+    private var wallDrawn: (text: String?, style: WallLyricStyle, bright: Bool)?
     /// The words on the subtitle band, if any (the lyric, or "Paused").
     private var subtitleText: String?
     /// Whether the music plays, as the lyrics see it.
@@ -88,6 +91,10 @@ final class PlateSceneView: NSView, DesktopScene {
     private var pauseStart: CFTimeInterval?
     private var scenery: SceneryLayer?
     private var curtains: CurtainAnimator?
+    private var day: DayCycle?
+    private var dayFailed = false
+    /// Daylight on the pane behind the lyric: dark ink then, instead of the scene's own.
+    private var brightWall = false
     private var playing = false
     private let armLayer = CALayer()
     private let spin: RecordSpin
@@ -96,7 +103,7 @@ final class PlateSceneView: NSView, DesktopScene {
     private(set) var isFrozen = false
     var lowPower: Bool {
         get { spin.lowPower }
-        set { spin.lowPower = newValue; arm.lowPower = newValue; scenery?.lowPower = newValue; curtains?.lowPower = newValue }
+        set { spin.lowPower = newValue; arm.lowPower = newValue; scenery?.lowPower = newValue; curtains?.lowPower = newValue; day?.lowPower = newValue }
     }
 
     var options = SceneOptions() {
@@ -143,12 +150,16 @@ final class PlateSceneView: NSView, DesktopScene {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil { scenery?.startAnywhere() }
+        if window != nil {
+            scenery?.startAnywhere()
+            fit()   // the display's sharpness is known now
+        }
     }
 
     // MARK: - DesktopScene
 
     func show(_ model: DisplayModel, animated: Bool) {
+        startDay()   // the first time
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let np = model.nowPlaying
@@ -213,6 +224,7 @@ final class PlateSceneView: NSView, DesktopScene {
         scenery?.setPlaying(playing && !reduceMotion, animated: animated)
         self.playing = playing
         curtains?.setClosed(!playing && options.curtains, animated: animated)
+        day?.setPlaying(playing && !reduceMotion, animated: animated)
         setLyricsPlaying(playing, animated: animated)
     }
 
@@ -236,6 +248,7 @@ final class PlateSceneView: NSView, DesktopScene {
         RecordSpin.setFrozen(frozen, root: root)
         arm.setFrozen(frozen)
         curtains?.setFrozen(frozen)
+        day?.setFrozen(frozen)
     }
 
     var recordRect: CGRect {
@@ -265,10 +278,43 @@ final class PlateSceneView: NSView, DesktopScene {
         if let old, old.curtains != options.curtains {
             curtains?.setClosed(!playing && options.curtains, animated: true)
         }
+        if let old, old.sky != options.sky { day?.setTime(options.sky) }
         // Only lyric settings redraw the lyric (not, say, turning the song card off).
         if old.map({ options.lyrics != $0.lyrics || options.wallLyric != $0.wallLyric || options.paused != $0.paused }) ?? true {
             drawLyric(animated: false)
             updateLyricOpacity(animated: false)
+        }
+    }
+
+    /// Hands the plate over to the moving day, in the scene that has one. If it can't be drawn, the
+    /// plate stays as it is: the scene at dusk.
+    private func startDay() {
+        guard day == nil, !dayFailed, assets.layout.day != nil else { return }
+        guard let d = DayCycle(load: { [assets] in assets.dayRoom() }, layer: plateLayer, time: options.sky,
+                               second: assets.daySecond) else {
+            dayFailed = true
+            return
+        }
+        d.lowPower = lowPower
+        d.onLight = { [weak self] light in self?.relight(light) }
+        d.onMove = { [weak assets] second in assets?.daySecond = second }
+        day = d
+        fit()   // draws it, at the size it is shown
+        d.setFrozen(isFrozen)
+    }
+
+    /// Brings what lies over the plate in line with the hour: album art, the card and the label are
+    /// multiplied with it and follow by themselves, but not the arm, old cards and lyrics.
+    private func relight(_ light: DayLight) {
+        guard let day = assets.layout.day else { return }
+        // In steps too small to see, so the arm isn't drawn again for nothing.
+        let daylight = (light.daylight(on: day.table) * 100).rounded() / 100
+        arm.daylight = daylight
+        pile?.daylight = daylight
+        let bright = light.brightness(of: day.wall) > 0.54
+        if bright != brightWall {
+            brightWall = bright
+            drawLyric(animated: !isFrozen)
         }
     }
 
@@ -291,8 +337,8 @@ final class PlateSceneView: NSView, DesktopScene {
         for (layer, on) in [(wallLyric, style == .wall), (subtitle, style == .subtitles)] {
             let shown = on ? text : nil
             if layer === wallLyric {
-                if let d = wallDrawn, d.text == shown, d.style == options.wallLyric { continue }
-                wallDrawn = (shown, options.wallLyric)
+                if let d = wallDrawn, d.text == shown, d.style == options.wallLyric, d.bright == brightWall { continue }
+                wallDrawn = (shown, options.wallLyric, brightWall)
             } else {
                 if shown == subtitleText, layer.contents != nil || shown == nil { continue }
                 subtitleText = shown
@@ -312,7 +358,8 @@ final class PlateSceneView: NSView, DesktopScene {
                 continue
             }
             if layer === wallLyric {
-                layer.contents = TextArt.wallLyric(shown, size: Self.wallSize, style: options.wallLyric, light: assets.wallLight)
+                layer.contents = TextArt.wallLyric(shown, size: Self.wallSize, style: options.wallLyric,
+                                                    light: brightWall ? 0.16 : assets.wallLight)
             } else {
                 layoutSubtitle(shown)
             }
@@ -403,6 +450,10 @@ final class PlateSceneView: NSView, DesktopScene {
         scene.position = origin
         scene.transform = CATransform3DMakeScale(s, s, 1)
         CATransaction.commit()
+        if let day {
+            let k = min(1, s * (window?.backingScaleFactor ?? 1))   // no more pixels than are shown
+            day.setSize(width: Int((size.width * k).rounded()), height: Int((size.height * k).rounded()))
+        }
         if let subtitleText, lyricStyle == .subtitles { layoutSubtitle(subtitleText) }
     }
 
@@ -563,6 +614,10 @@ final class ArmAnimator {
     private var playing = false
     private var frozen = false
     private var shown: Int?
+    /// How far the light on the arm is from the scene's own (0) to noon (1).
+    var daylight = 0.0 {
+        didSet { if daylight != oldValue { shown = nil; if !frozen { draw() } } }
+    }
     private var link: CADisplayLink?
     private var swingTimer: Timer?   // only where there's no display (snapshots)
     private var lastTick: CFTimeInterval = 0
@@ -622,7 +677,7 @@ final class ArmAnimator {
     /// Shows the frame nearest to the arm's angle.
     private func draw() {
         let i = plan.frameIndex(for: angle)
-        guard i != shown, let image = assets.armFrame(i) else { return }
+        guard i != shown, let image = assets.armFrame(i, daylight: daylight) else { return }
         shown = i
         CATransaction.begin()
         CATransaction.setDisableActions(true)

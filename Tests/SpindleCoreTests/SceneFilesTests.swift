@@ -12,20 +12,21 @@ import Testing
         try SceneLayout.load(from: scenes.appending(path: "\(name)/scene.json"))
     }
 
-    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "turntable-only"])
+    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "greenhouse", "turntable-only"])
     func everyPictureIsThere(name: String) throws {
         let layout = try Self.layout(name)
         var files = [layout.plate] + layout.sleeves.map(\.mask) + layout.arm.frames.map(\.file) + layout.placeholderCovers.values
         files += [layout.card?.mask, layout.pile?.light].compactMap { $0 }
         if let s = layout.scenery { files += [s.mask, s.still] + s.strips.map(\.image) }
         if let c = layout.curtains { files += c.frames + [c.closed] }
+        if let d = layout.day { files += d.layers.values.map(\.file) + d.arm + [d.pileLight] + [d.hours].compactMap { $0 } }
         for f in files {
             let url = Self.scenes.appending(path: "\(name)/\(f)").standardizedFileURL
             #expect(FileManager.default.fileExists(atPath: url.path), "\(name) is missing \(f)")
         }
     }
 
-    @Test(arguments: ["listening-room", "late-night", "night-train"])
+    @Test(arguments: ["listening-room", "late-night", "night-train", "greenhouse"])
     func theCameraSeesTheCardWhereBlenderDrewIt(name: String) throws {
         let layout = try Self.layout(name)
         let pile = try #require(layout.pile), card = try #require(layout.card)
@@ -46,8 +47,19 @@ import Testing
         #expect(room.cardStyle == nil && room.cardOutline == nil)
     }
 
-    @Test func ticketsLandOnTheTable() throws {
-        let pile = try #require(try Self.layout("night-train").pile)
+    @Test func theGreenhouseHasPlantLabels() throws {
+        let greenhouse = try Self.layout("greenhouse")
+        #expect(greenhouse.cardStyle == .plant)
+        let outline = try #require(greenhouse.cardOutline)
+        #expect(outline.allSatisfy { $0.count == 2 && $0.allSatisfy { (0...1).contains($0) } })
+        // The stake: narrow at the bottom, below the plate.
+        let low = outline.filter { $0[1] < 0.29 }.map { $0[0] }
+        #expect(low.count >= 3 && low.allSatisfy { (0.4...0.6).contains($0) })
+    }
+
+    @Test(arguments: ["night-train", "greenhouse"])
+    func cutOutCardsLandOnTheTable(name: String) throws {
+        let pile = try #require(try Self.layout(name).pile)
         var rng = SeededRandom(state: 5)
         var cards = CardPile()
         for i in 0..<200 { cards.toss(title: "Song \(i)", artist: "", onto: pile, using: &rng) }
@@ -81,20 +93,39 @@ import Testing
         let r = train.pixelRect(curtains.rect)
         #expect(CGRect(origin: .zero, size: train.size).contains(r))
         #expect(r.contains(train.pixelRect(try #require(train.scenery).maskRect)))
-        for name in ["listening-room", "late-night", "close-up", "turntable-only"] {
+        for name in ["listening-room", "late-night", "close-up", "greenhouse", "turntable-only"] {
             #expect(try Self.layout(name).curtains == nil)
         }
     }
 
     @Test func theRoomsHaveNoMovingView() throws {
-        for name in ["listening-room", "late-night", "close-up", "turntable-only"] {
+        for name in ["listening-room", "late-night", "close-up", "greenhouse", "turntable-only"] {
             #expect(try Self.layout(name).scenery == nil)
+        }
+    }
+
+    @Test func onlyTheGreenhouseHasAMovingDay() throws {
+        let layout = try Self.layout("greenhouse")
+        let day = try #require(layout.day)
+        #expect(Set(day.layers.keys) == ["lamps", "left", "right", "dome", "window"])
+        #expect(day.arm.count == layout.arm.frames.count)
+        #expect(day.hours != nil)
+        for layer in day.layers.values {   // compressed for the graphics chip, the size of the plate
+            let head = [UInt8](try Data(contentsOf: Self.scenes.appending(path: "greenhouse/\(layer.file)")).prefix(16))
+            #expect(Array(head.prefix(4)) == [0x13, 0xAB, 0xA1, 0x5C])
+            #expect(Int(head[7]) | Int(head[8]) << 8 == layout.image[0] && Int(head[10]) | Int(head[11]) << 8 == layout.image[1])
+        }
+        // Old cards and lyrics go from night to day and back.
+        #expect(DayLight(hour: 0).daylight(on: day.table) == 0 && DayLight(hour: 12).daylight(on: day.table) == 1)
+        #expect(DayLight(hour: 0).brightness(of: day.wall) < 0.54 && DayLight(hour: 12).brightness(of: day.wall) > 0.54)
+        for name in ["listening-room", "late-night", "close-up", "night-train", "turntable-only"] {
+            #expect(try Self.layout(name).day == nil)
         }
     }
 
     /// The app only uses a mask's transparency; one that still has its colour takes four times
     /// the memory. scripts/pack-scene.py strips it.
-    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "turntable-only"])
+    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "greenhouse", "turntable-only"])
     func masksHoldOnlyTransparency(name: String) throws {
         let layout = try Self.layout(name)
         let masks = layout.sleeves.map(\.mask) + [layout.card?.mask, layout.scenery?.mask].compactMap { $0 }
@@ -106,7 +137,7 @@ import Testing
     }
 
     /// One set of stand-in covers, not a copy in every scene.
-    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "turntable-only"])
+    @Test(arguments: ["listening-room", "late-night", "close-up", "night-train", "greenhouse", "turntable-only"])
     func standInCoversAreShared(name: String) throws {
         for f in try Self.layout(name).placeholderCovers.values {
             #expect(f.hasPrefix("../shared/covers/"), "\(name) has its own \(f): run scripts/pack-scene.py")

@@ -1,0 +1,1742 @@
+{
+ "version": 2,
+ "image": [
+  3024,
+  1964
+ ],
+ "plate": "plate.heic",
+ "record": {
+  "center": [
+   0.454874,
+   0.7119
+  ],
+  "outline": [
+   [
+    0.543718,
+    0.7119
+   ],
+   [
+    0.535715,
+    0.698982
+   ],
+   [
+    0.516629,
+    0.688692
+   ],
+   [
+    0.489734,
+    0.682128
+   ],
+   [
+    0.45863,
+    0.679879
+   ],
+   [
+    0.426998,
+    0.682128
+   ],
+   [
+    0.398563,
+    0.688692
+   ],
+   [
+    0.377064,
+    0.698982
+   ],
+   [
+    0.36603,
+    0.7119
+   ],
+   [
+    0.368215,
+    0.725747
+   ],
+   [
+    0.384647,
+    0.738291
+   ],
+   [
+    0.413631,
+    0.747123
+   ],
+   [
+    0.450369,
+    0.750314
+   ],
+   [
+    0.487855,
+    0.747123
+   ],
+   [
+    0.51891,
+    0.738291
+   ],
+   [
+    0.538285,
+    0.725747
+   ]
+  ]
+ },
+ "label": [
+  [
+   0.427868,
+   0.699667
+  ],
+  [
+   0.484483,
+   0.699667
+  ],
+  [
+   0.48353,
+   0.72254
+  ],
+  [
+   0.423439,
+   0.72254
+  ]
+ ],
+ "secondsPerRevolution": 1.8,
+ "pile": {
+  "camera": {
+   "location": [
+    0.0,
+    -1.78,
+    1.2
+   ],
+   "target": [
+    0.0,
+    0.03,
+    0.991
+   ],
+   "focal": 35,
+   "sensorWidth": 36
+  },
+  "tableZ": 0.62,
+  "card": {
+   "center": [
+    0.335,
+    -0.111454,
+    0.687429
+   ],
+   "lean": 14.0,
+   "size": [
+    0.15,
+    0.118
+   ]
+  },
+  "area": [
+   0.44,
+   -0.212,
+   0.84,
+   -0.04
+  ],
+  "spot": [
+   0.56,
+   -0.13
+  ],
+  "light": "pile-light.png",
+  "lightArea": [
+   0.4,
+   -0.215,
+   0.9,
+   -0.035
+  ]
+ },
+ "cardStyle": "plant",
+ "cardOutline": [
+  [
+   0.5,
+   0.0
+  ],
+  [
+   0.58,
+   0.13559
+  ],
+  [
+   0.58,
+   0.3
+  ],
+  [
+   0.93333,
+   0.3
+  ],
+  [
+   0.94634,
+   0.30163
+  ],
+  [
+   0.95885,
+   0.30645
+  ],
+  [
+   0.97037,
+   0.31428
+  ],
+  [
+   0.98047,
+   0.32482
+  ],
+  [
+   0.98876,
+   0.33766
+  ],
+  [
+   0.99493,
+   0.35231
+  ],
+  [
+   0.99872,
+   0.36821
+  ],
+  [
+   1.0,
+   0.38475
+  ],
+  [
+   1.0,
+   0.91525
+  ],
+  [
+   0.99872,
+   0.93179
+  ],
+  [
+   0.99493,
+   0.94769
+  ],
+  [
+   0.98876,
+   0.96234
+  ],
+  [
+   0.98047,
+   0.97518
+  ],
+  [
+   0.97037,
+   0.98572
+  ],
+  [
+   0.95885,
+   0.99355
+  ],
+  [
+   0.94634,
+   0.99837
+  ],
+  [
+   0.93333,
+   1.0
+  ],
+  [
+   0.06667,
+   1.0
+  ],
+  [
+   0.05366,
+   0.99837
+  ],
+  [
+   0.04115,
+   0.99355
+  ],
+  [
+   0.02963,
+   0.98572
+  ],
+  [
+   0.01953,
+   0.97518
+  ],
+  [
+   0.01124,
+   0.96234
+  ],
+  [
+   0.00507,
+   0.94769
+  ],
+  [
+   0.00128,
+   0.93179
+  ],
+  [
+   0.0,
+   0.91525
+  ],
+  [
+   0.0,
+   0.38475
+  ],
+  [
+   0.00128,
+   0.36821
+  ],
+  [
+   0.00507,
+   0.35231
+  ],
+  [
+   0.01124,
+   0.33766
+  ],
+  [
+   0.01953,
+   0.32482
+  ],
+  [
+   0.02963,
+   0.31428
+  ],
+  [
+   0.04115,
+   0.30645
+  ],
+  [
+   0.05366,
+   0.30163
+  ],
+  [
+   0.06667,
+   0.3
+  ],
+  [
+   0.42,
+   0.3
+  ],
+  [
+   0.42,
+   0.13559
+  ]
+ ],
+ "wall": [
+  [
+   0.36236,
+   0.537541
+  ],
+  [
+   0.590178,
+   0.537541
+  ],
+  [
+   0.589348,
+   0.656594
+  ],
+  [
+   0.363627,
+   0.656594
+  ]
+ ],
+ "sleeves": [
+  {
+   "name": "now-playing",
+   "corners": [
+    [
+     0.158691,
+     0.526994
+    ],
+    [
+     0.308534,
+     0.526994
+    ],
+    [
+     0.305709,
+     0.760468
+    ],
+    [
+     0.153655,
+     0.760468
+    ]
+   ],
+   "mask": "masks/now-playing.png",
+   "maskRect": [
+    462,
+    1033,
+    474,
+    463
+   ]
+  },
+  {
+   "name": "recent-0",
+   "corners": [
+    [
+     0.622966,
+     0.526994
+    ],
+    [
+     0.772809,
+     0.526994
+    ],
+    [
+     0.776835,
+     0.760468
+    ],
+    [
+     0.624781,
+     0.760468
+    ]
+   ],
+   "mask": "masks/recent-0.png",
+   "maskRect": [
+    1881,
+    1033,
+    471,
+    463
+   ]
+  },
+  {
+   "name": "recent-1",
+   "corners": [
+    [
+     0.628976,
+     0.528035
+    ],
+    [
+     0.77917,
+     0.528035
+    ],
+    [
+     0.78384,
+     0.762291
+    ],
+    [
+     0.631133,
+     0.762291
+    ]
+   ],
+   "mask": "masks/recent-1.png",
+   "maskRect": [
+    1900,
+    1035,
+    473,
+    465
+   ]
+  },
+  {
+   "name": "recent-2",
+   "corners": [
+    [
+     0.634536,
+     0.529114
+    ],
+    [
+     0.785082,
+     0.529114
+    ],
+    [
+     0.790417,
+     0.764128
+    ],
+    [
+     0.637053,
+     0.764128
+    ]
+   ],
+   "mask": "masks/recent-2.png",
+   "maskRect": [
+    1916,
+    1037,
+    477,
+    466
+   ]
+  },
+  {
+   "name": "recent-3",
+   "corners": [
+    [
+     0.640121,
+     0.530232
+    ],
+    [
+     0.79102,
+     0.530232
+    ],
+    [
+     0.797049,
+     0.765978
+    ],
+    [
+     0.643024,
+     0.765978
+    ]
+   ],
+   "mask": "masks/recent-3.png",
+   "maskRect": [
+    1933,
+    1039,
+    480,
+    468
+   ]
+  }
+ ],
+ "card": {
+  "name": "card",
+  "corners": [
+   [
+    0.646628,
+    0.725145
+   ],
+   [
+    0.731221,
+    0.725145
+   ],
+   [
+    0.733281,
+    0.829663
+   ],
+   [
+    0.647934,
+    0.829663
+   ]
+  ],
+  "mask": "masks/card.png",
+  "maskRect": [
+   1953,
+   1422,
+   267,
+   210
+  ]
+ },
+ "arm": {
+  "rect": [
+   1385,
+   1268,
+   442,
+   211
+  ],
+  "frames": [
+   {
+    "file": "arm/000.png",
+    "angle": -92.0
+   },
+   {
+    "file": "arm/001.png",
+    "angle": -92.2
+   },
+   {
+    "file": "arm/002.png",
+    "angle": -92.4
+   },
+   {
+    "file": "arm/003.png",
+    "angle": -92.6
+   },
+   {
+    "file": "arm/004.png",
+    "angle": -92.8
+   },
+   {
+    "file": "arm/005.png",
+    "angle": -93.0
+   },
+   {
+    "file": "arm/006.png",
+    "angle": -93.2
+   },
+   {
+    "file": "arm/007.png",
+    "angle": -93.4
+   },
+   {
+    "file": "arm/008.png",
+    "angle": -93.6
+   },
+   {
+    "file": "arm/009.png",
+    "angle": -93.8
+   },
+   {
+    "file": "arm/010.png",
+    "angle": -94.0
+   },
+   {
+    "file": "arm/011.png",
+    "angle": -94.2
+   },
+   {
+    "file": "arm/012.png",
+    "angle": -94.4
+   },
+   {
+    "file": "arm/013.png",
+    "angle": -94.6
+   },
+   {
+    "file": "arm/014.png",
+    "angle": -94.8
+   },
+   {
+    "file": "arm/015.png",
+    "angle": -95.0
+   },
+   {
+    "file": "arm/016.png",
+    "angle": -95.2
+   },
+   {
+    "file": "arm/017.png",
+    "angle": -95.4
+   },
+   {
+    "file": "arm/018.png",
+    "angle": -95.6
+   },
+   {
+    "file": "arm/019.png",
+    "angle": -95.8
+   },
+   {
+    "file": "arm/020.png",
+    "angle": -96.0
+   },
+   {
+    "file": "arm/021.png",
+    "angle": -96.2
+   },
+   {
+    "file": "arm/022.png",
+    "angle": -96.4
+   },
+   {
+    "file": "arm/023.png",
+    "angle": -96.6
+   },
+   {
+    "file": "arm/024.png",
+    "angle": -96.8
+   },
+   {
+    "file": "arm/025.png",
+    "angle": -97.0
+   },
+   {
+    "file": "arm/026.png",
+    "angle": -97.2
+   },
+   {
+    "file": "arm/027.png",
+    "angle": -97.4
+   },
+   {
+    "file": "arm/028.png",
+    "angle": -97.6
+   },
+   {
+    "file": "arm/029.png",
+    "angle": -97.8
+   },
+   {
+    "file": "arm/030.png",
+    "angle": -98.0
+   },
+   {
+    "file": "arm/031.png",
+    "angle": -98.2
+   },
+   {
+    "file": "arm/032.png",
+    "angle": -98.4
+   },
+   {
+    "file": "arm/033.png",
+    "angle": -98.6
+   },
+   {
+    "file": "arm/034.png",
+    "angle": -98.8
+   },
+   {
+    "file": "arm/035.png",
+    "angle": -99.0
+   },
+   {
+    "file": "arm/036.png",
+    "angle": -99.2
+   },
+   {
+    "file": "arm/037.png",
+    "angle": -99.4
+   },
+   {
+    "file": "arm/038.png",
+    "angle": -99.6
+   },
+   {
+    "file": "arm/039.png",
+    "angle": -99.8
+   },
+   {
+    "file": "arm/040.png",
+    "angle": -100.0
+   },
+   {
+    "file": "arm/041.png",
+    "angle": -100.2
+   },
+   {
+    "file": "arm/042.png",
+    "angle": -100.4
+   },
+   {
+    "file": "arm/043.png",
+    "angle": -100.6
+   },
+   {
+    "file": "arm/044.png",
+    "angle": -100.8
+   },
+   {
+    "file": "arm/045.png",
+    "angle": -101.0
+   },
+   {
+    "file": "arm/046.png",
+    "angle": -101.2
+   },
+   {
+    "file": "arm/047.png",
+    "angle": -101.4
+   },
+   {
+    "file": "arm/048.png",
+    "angle": -101.6
+   },
+   {
+    "file": "arm/049.png",
+    "angle": -101.8
+   },
+   {
+    "file": "arm/050.png",
+    "angle": -102.0
+   },
+   {
+    "file": "arm/051.png",
+    "angle": -102.2
+   },
+   {
+    "file": "arm/052.png",
+    "angle": -102.4
+   },
+   {
+    "file": "arm/053.png",
+    "angle": -102.6
+   },
+   {
+    "file": "arm/054.png",
+    "angle": -102.8
+   },
+   {
+    "file": "arm/055.png",
+    "angle": -103.0
+   },
+   {
+    "file": "arm/056.png",
+    "angle": -103.2
+   },
+   {
+    "file": "arm/057.png",
+    "angle": -103.4
+   },
+   {
+    "file": "arm/058.png",
+    "angle": -103.6
+   },
+   {
+    "file": "arm/059.png",
+    "angle": -103.8
+   },
+   {
+    "file": "arm/060.png",
+    "angle": -104.0
+   },
+   {
+    "file": "arm/061.png",
+    "angle": -104.2
+   },
+   {
+    "file": "arm/062.png",
+    "angle": -104.4
+   },
+   {
+    "file": "arm/063.png",
+    "angle": -104.6
+   },
+   {
+    "file": "arm/064.png",
+    "angle": -104.8
+   },
+   {
+    "file": "arm/065.png",
+    "angle": -105.0
+   },
+   {
+    "file": "arm/066.png",
+    "angle": -105.2
+   },
+   {
+    "file": "arm/067.png",
+    "angle": -105.4
+   },
+   {
+    "file": "arm/068.png",
+    "angle": -105.6
+   },
+   {
+    "file": "arm/069.png",
+    "angle": -105.8
+   },
+   {
+    "file": "arm/070.png",
+    "angle": -106.0
+   },
+   {
+    "file": "arm/071.png",
+    "angle": -106.2
+   },
+   {
+    "file": "arm/072.png",
+    "angle": -106.4
+   },
+   {
+    "file": "arm/073.png",
+    "angle": -106.6
+   },
+   {
+    "file": "arm/074.png",
+    "angle": -106.8
+   },
+   {
+    "file": "arm/075.png",
+    "angle": -107.0
+   },
+   {
+    "file": "arm/076.png",
+    "angle": -107.2
+   },
+   {
+    "file": "arm/077.png",
+    "angle": -107.4
+   },
+   {
+    "file": "arm/078.png",
+    "angle": -107.6
+   },
+   {
+    "file": "arm/079.png",
+    "angle": -107.8
+   },
+   {
+    "file": "arm/080.png",
+    "angle": -108.0
+   },
+   {
+    "file": "arm/081.png",
+    "angle": -108.2
+   },
+   {
+    "file": "arm/082.png",
+    "angle": -108.4
+   },
+   {
+    "file": "arm/083.png",
+    "angle": -108.6
+   },
+   {
+    "file": "arm/084.png",
+    "angle": -108.8
+   },
+   {
+    "file": "arm/085.png",
+    "angle": -109.0
+   },
+   {
+    "file": "arm/086.png",
+    "angle": -109.2
+   },
+   {
+    "file": "arm/087.png",
+    "angle": -109.4
+   },
+   {
+    "file": "arm/088.png",
+    "angle": -109.6
+   },
+   {
+    "file": "arm/089.png",
+    "angle": -109.8
+   },
+   {
+    "file": "arm/090.png",
+    "angle": -110.0
+   },
+   {
+    "file": "arm/091.png",
+    "angle": -110.2
+   },
+   {
+    "file": "arm/092.png",
+    "angle": -110.4
+   },
+   {
+    "file": "arm/093.png",
+    "angle": -110.6
+   },
+   {
+    "file": "arm/094.png",
+    "angle": -110.8
+   },
+   {
+    "file": "arm/095.png",
+    "angle": -111.0
+   },
+   {
+    "file": "arm/096.png",
+    "angle": -111.2
+   },
+   {
+    "file": "arm/097.png",
+    "angle": -111.4
+   },
+   {
+    "file": "arm/098.png",
+    "angle": -111.6
+   },
+   {
+    "file": "arm/099.png",
+    "angle": -111.8
+   },
+   {
+    "file": "arm/100.png",
+    "angle": -112.0
+   },
+   {
+    "file": "arm/101.png",
+    "angle": -112.2
+   },
+   {
+    "file": "arm/102.png",
+    "angle": -112.4
+   },
+   {
+    "file": "arm/103.png",
+    "angle": -112.6
+   },
+   {
+    "file": "arm/104.png",
+    "angle": -112.8
+   },
+   {
+    "file": "arm/105.png",
+    "angle": -113.0
+   },
+   {
+    "file": "arm/106.png",
+    "angle": -113.2
+   },
+   {
+    "file": "arm/107.png",
+    "angle": -113.4
+   },
+   {
+    "file": "arm/108.png",
+    "angle": -113.6
+   },
+   {
+    "file": "arm/109.png",
+    "angle": -113.8
+   },
+   {
+    "file": "arm/110.png",
+    "angle": -114.0
+   },
+   {
+    "file": "arm/111.png",
+    "angle": -114.2
+   },
+   {
+    "file": "arm/112.png",
+    "angle": -114.4
+   },
+   {
+    "file": "arm/113.png",
+    "angle": -114.6
+   },
+   {
+    "file": "arm/114.png",
+    "angle": -114.8
+   },
+   {
+    "file": "arm/115.png",
+    "angle": -115.0
+   },
+   {
+    "file": "arm/116.png",
+    "angle": -115.2
+   },
+   {
+    "file": "arm/117.png",
+    "angle": -115.4
+   },
+   {
+    "file": "arm/118.png",
+    "angle": -115.6
+   },
+   {
+    "file": "arm/119.png",
+    "angle": -115.8
+   },
+   {
+    "file": "arm/120.png",
+    "angle": -116.0
+   },
+   {
+    "file": "arm/121.png",
+    "angle": -116.2
+   },
+   {
+    "file": "arm/122.png",
+    "angle": -116.4
+   },
+   {
+    "file": "arm/123.png",
+    "angle": -116.6
+   },
+   {
+    "file": "arm/124.png",
+    "angle": -116.8
+   },
+   {
+    "file": "arm/125.png",
+    "angle": -117.0
+   },
+   {
+    "file": "arm/126.png",
+    "angle": -117.2
+   },
+   {
+    "file": "arm/127.png",
+    "angle": -117.4
+   },
+   {
+    "file": "arm/128.png",
+    "angle": -117.6
+   },
+   {
+    "file": "arm/129.png",
+    "angle": -117.8
+   },
+   {
+    "file": "arm/130.png",
+    "angle": -118.0
+   },
+   {
+    "file": "arm/131.png",
+    "angle": -118.2
+   },
+   {
+    "file": "arm/132.png",
+    "angle": -118.4
+   },
+   {
+    "file": "arm/133.png",
+    "angle": -118.6
+   },
+   {
+    "file": "arm/134.png",
+    "angle": -118.8
+   },
+   {
+    "file": "arm/135.png",
+    "angle": -119.0
+   },
+   {
+    "file": "arm/136.png",
+    "angle": -119.2
+   },
+   {
+    "file": "arm/137.png",
+    "angle": -119.4
+   },
+   {
+    "file": "arm/138.png",
+    "angle": -119.6
+   },
+   {
+    "file": "arm/139.png",
+    "angle": -119.8
+   },
+   {
+    "file": "arm/140.png",
+    "angle": -120.0
+   },
+   {
+    "file": "arm/141.png",
+    "angle": -120.2
+   },
+   {
+    "file": "arm/142.png",
+    "angle": -120.4
+   },
+   {
+    "file": "arm/143.png",
+    "angle": -120.6
+   },
+   {
+    "file": "arm/144.png",
+    "angle": -120.8
+   },
+   {
+    "file": "arm/145.png",
+    "angle": -121.0
+   },
+   {
+    "file": "arm/146.png",
+    "angle": -121.2
+   },
+   {
+    "file": "arm/147.png",
+    "angle": -121.4
+   },
+   {
+    "file": "arm/148.png",
+    "angle": -121.6
+   },
+   {
+    "file": "arm/149.png",
+    "angle": -121.8
+   },
+   {
+    "file": "arm/150.png",
+    "angle": -122.0
+   },
+   {
+    "file": "arm/151.png",
+    "angle": -122.2
+   },
+   {
+    "file": "arm/152.png",
+    "angle": -122.4
+   },
+   {
+    "file": "arm/153.png",
+    "angle": -122.6
+   },
+   {
+    "file": "arm/154.png",
+    "angle": -122.8
+   },
+   {
+    "file": "arm/155.png",
+    "angle": -123.0
+   },
+   {
+    "file": "arm/156.png",
+    "angle": -123.2
+   },
+   {
+    "file": "arm/157.png",
+    "angle": -123.4
+   },
+   {
+    "file": "arm/158.png",
+    "angle": -123.6
+   },
+   {
+    "file": "arm/159.png",
+    "angle": -123.8
+   },
+   {
+    "file": "arm/160.png",
+    "angle": -124.0
+   },
+   {
+    "file": "arm/161.png",
+    "angle": -124.2
+   },
+   {
+    "file": "arm/162.png",
+    "angle": -124.4
+   },
+   {
+    "file": "arm/163.png",
+    "angle": -124.6
+   },
+   {
+    "file": "arm/164.png",
+    "angle": -124.8
+   },
+   {
+    "file": "arm/165.png",
+    "angle": -125.0
+   },
+   {
+    "file": "arm/166.png",
+    "angle": -125.2
+   },
+   {
+    "file": "arm/167.png",
+    "angle": -125.4
+   },
+   {
+    "file": "arm/168.png",
+    "angle": -125.6
+   },
+   {
+    "file": "arm/169.png",
+    "angle": -125.8
+   },
+   {
+    "file": "arm/170.png",
+    "angle": -126.0
+   },
+   {
+    "file": "arm/171.png",
+    "angle": -126.2
+   },
+   {
+    "file": "arm/172.png",
+    "angle": -126.4
+   },
+   {
+    "file": "arm/173.png",
+    "angle": -126.6
+   },
+   {
+    "file": "arm/174.png",
+    "angle": -126.8
+   },
+   {
+    "file": "arm/175.png",
+    "angle": -127.0
+   },
+   {
+    "file": "arm/176.png",
+    "angle": -127.2
+   },
+   {
+    "file": "arm/177.png",
+    "angle": -127.4
+   },
+   {
+    "file": "arm/178.png",
+    "angle": -127.6
+   },
+   {
+    "file": "arm/179.png",
+    "angle": -127.8
+   },
+   {
+    "file": "arm/180.png",
+    "angle": -128.0
+   },
+   {
+    "file": "arm/181.png",
+    "angle": -128.2
+   },
+   {
+    "file": "arm/182.png",
+    "angle": -128.4
+   },
+   {
+    "file": "arm/183.png",
+    "angle": -128.6
+   },
+   {
+    "file": "arm/184.png",
+    "angle": -128.8
+   },
+   {
+    "file": "arm/185.png",
+    "angle": -129.0
+   },
+   {
+    "file": "arm/186.png",
+    "angle": -129.2
+   },
+   {
+    "file": "arm/187.png",
+    "angle": -129.4
+   },
+   {
+    "file": "arm/188.png",
+    "angle": -129.6
+   },
+   {
+    "file": "arm/189.png",
+    "angle": -129.8
+   },
+   {
+    "file": "arm/190.png",
+    "angle": -130.0
+   },
+   {
+    "file": "arm/191.png",
+    "angle": -130.2
+   },
+   {
+    "file": "arm/192.png",
+    "angle": -130.4
+   },
+   {
+    "file": "arm/193.png",
+    "angle": -130.6
+   },
+   {
+    "file": "arm/194.png",
+    "angle": -130.8
+   },
+   {
+    "file": "arm/195.png",
+    "angle": -131.0
+   },
+   {
+    "file": "arm/196.png",
+    "angle": -131.2
+   },
+   {
+    "file": "arm/197.png",
+    "angle": -131.4
+   },
+   {
+    "file": "arm/198.png",
+    "angle": -131.6
+   },
+   {
+    "file": "arm/199.png",
+    "angle": -131.8
+   },
+   {
+    "file": "arm/200.png",
+    "angle": -132.0
+   },
+   {
+    "file": "arm/201.png",
+    "angle": -132.2
+   },
+   {
+    "file": "arm/202.png",
+    "angle": -132.4
+   },
+   {
+    "file": "arm/203.png",
+    "angle": -132.6
+   },
+   {
+    "file": "arm/204.png",
+    "angle": -132.8
+   },
+   {
+    "file": "arm/205.png",
+    "angle": -133.0
+   },
+   {
+    "file": "arm/206.png",
+    "angle": -133.2
+   },
+   {
+    "file": "arm/207.png",
+    "angle": -133.4
+   },
+   {
+    "file": "arm/208.png",
+    "angle": -133.6
+   },
+   {
+    "file": "arm/209.png",
+    "angle": -133.8
+   },
+   {
+    "file": "arm/210.png",
+    "angle": -134.0
+   },
+   {
+    "file": "arm/211.png",
+    "angle": -134.2
+   },
+   {
+    "file": "arm/212.png",
+    "angle": -134.4
+   },
+   {
+    "file": "arm/213.png",
+    "angle": -134.6
+   },
+   {
+    "file": "arm/214.png",
+    "angle": -134.8
+   },
+   {
+    "file": "arm/215.png",
+    "angle": -135.0
+   },
+   {
+    "file": "arm/216.png",
+    "angle": -135.2
+   },
+   {
+    "file": "arm/217.png",
+    "angle": -135.4
+   },
+   {
+    "file": "arm/218.png",
+    "angle": -135.6
+   },
+   {
+    "file": "arm/219.png",
+    "angle": -135.8
+   },
+   {
+    "file": "arm/220.png",
+    "angle": -136.0
+   },
+   {
+    "file": "arm/221.png",
+    "angle": -136.2
+   },
+   {
+    "file": "arm/222.png",
+    "angle": -136.4
+   },
+   {
+    "file": "arm/223.png",
+    "angle": -136.6
+   },
+   {
+    "file": "arm/224.png",
+    "angle": -136.8
+   },
+   {
+    "file": "arm/225.png",
+    "angle": -137.0
+   },
+   {
+    "file": "arm/226.png",
+    "angle": -137.2
+   },
+   {
+    "file": "arm/227.png",
+    "angle": -137.4
+   }
+  ],
+  "restAngle": -92.0,
+  "startAngle": -116.326,
+  "endAngle": -137.269
+ },
+ "placeholderCovers": {
+  "now-playing": "../shared/covers/now-playing.png",
+  "recent-0": "../shared/covers/recent-0.png",
+  "recent-1": "../shared/covers/recent-1.png",
+  "recent-2": "../shared/covers/recent-2.png",
+  "recent-3": "../shared/covers/recent-3.png"
+ },
+ "day": {
+  "layers": {
+   "lamps": {
+    "file": "day/lamps.astc",
+    "gain": 2.98955
+   },
+   "left": {
+    "file": "day/left.astc",
+    "gain": 16.91921
+   },
+   "right": {
+    "file": "day/right.astc",
+    "gain": 11.82603
+   },
+   "dome": {
+    "file": "day/dome.astc",
+    "gain": 2.04832
+   },
+   "window": {
+    "file": "day/window.astc",
+    "gain": 1.0
+   }
+  },
+  "table": {
+   "lamps": [
+    0.641853,
+    0.279831,
+    0.093494
+   ],
+   "left": [
+    0.033049,
+    0.020861,
+    0.010587
+   ],
+   "right": [
+    0.167206,
+    0.105913,
+    0.053871
+   ],
+   "dome": [
+    0.141721,
+    0.091019,
+    0.051097
+   ],
+   "window": [
+    0.003968,
+    0.00337,
+    0.002674
+   ]
+  },
+  "wall": {
+   "lamps": [
+    0.030522,
+    0.022727,
+    0.010714
+   ],
+   "left": [
+    0.004252,
+    0.004873,
+    0.003677
+   ],
+   "right": [
+    0.004166,
+    0.004752,
+    0.003622
+   ],
+   "dome": [
+    0.083207,
+    0.100588,
+    0.09131
+   ],
+   "window": [
+    0.519057,
+    0.53106,
+    0.524537
+   ]
+  },
+  "pileLight": "pile-light-day.png",
+  "arm": [
+   "arm-day/000.png",
+   "arm-day/001.png",
+   "arm-day/002.png",
+   "arm-day/003.png",
+   "arm-day/004.png",
+   "arm-day/005.png",
+   "arm-day/006.png",
+   "arm-day/007.png",
+   "arm-day/008.png",
+   "arm-day/009.png",
+   "arm-day/010.png",
+   "arm-day/011.png",
+   "arm-day/012.png",
+   "arm-day/013.png",
+   "arm-day/014.png",
+   "arm-day/015.png",
+   "arm-day/016.png",
+   "arm-day/017.png",
+   "arm-day/018.png",
+   "arm-day/019.png",
+   "arm-day/020.png",
+   "arm-day/021.png",
+   "arm-day/022.png",
+   "arm-day/023.png",
+   "arm-day/024.png",
+   "arm-day/025.png",
+   "arm-day/026.png",
+   "arm-day/027.png",
+   "arm-day/028.png",
+   "arm-day/029.png",
+   "arm-day/030.png",
+   "arm-day/031.png",
+   "arm-day/032.png",
+   "arm-day/033.png",
+   "arm-day/034.png",
+   "arm-day/035.png",
+   "arm-day/036.png",
+   "arm-day/037.png",
+   "arm-day/038.png",
+   "arm-day/039.png",
+   "arm-day/040.png",
+   "arm-day/041.png",
+   "arm-day/042.png",
+   "arm-day/043.png",
+   "arm-day/044.png",
+   "arm-day/045.png",
+   "arm-day/046.png",
+   "arm-day/047.png",
+   "arm-day/048.png",
+   "arm-day/049.png",
+   "arm-day/050.png",
+   "arm-day/051.png",
+   "arm-day/052.png",
+   "arm-day/053.png",
+   "arm-day/054.png",
+   "arm-day/055.png",
+   "arm-day/056.png",
+   "arm-day/057.png",
+   "arm-day/058.png",
+   "arm-day/059.png",
+   "arm-day/060.png",
+   "arm-day/061.png",
+   "arm-day/062.png",
+   "arm-day/063.png",
+   "arm-day/064.png",
+   "arm-day/065.png",
+   "arm-day/066.png",
+   "arm-day/067.png",
+   "arm-day/068.png",
+   "arm-day/069.png",
+   "arm-day/070.png",
+   "arm-day/071.png",
+   "arm-day/072.png",
+   "arm-day/073.png",
+   "arm-day/074.png",
+   "arm-day/075.png",
+   "arm-day/076.png",
+   "arm-day/077.png",
+   "arm-day/078.png",
+   "arm-day/079.png",
+   "arm-day/080.png",
+   "arm-day/081.png",
+   "arm-day/082.png",
+   "arm-day/083.png",
+   "arm-day/084.png",
+   "arm-day/085.png",
+   "arm-day/086.png",
+   "arm-day/087.png",
+   "arm-day/088.png",
+   "arm-day/089.png",
+   "arm-day/090.png",
+   "arm-day/091.png",
+   "arm-day/092.png",
+   "arm-day/093.png",
+   "arm-day/094.png",
+   "arm-day/095.png",
+   "arm-day/096.png",
+   "arm-day/097.png",
+   "arm-day/098.png",
+   "arm-day/099.png",
+   "arm-day/100.png",
+   "arm-day/101.png",
+   "arm-day/102.png",
+   "arm-day/103.png",
+   "arm-day/104.png",
+   "arm-day/105.png",
+   "arm-day/106.png",
+   "arm-day/107.png",
+   "arm-day/108.png",
+   "arm-day/109.png",
+   "arm-day/110.png",
+   "arm-day/111.png",
+   "arm-day/112.png",
+   "arm-day/113.png",
+   "arm-day/114.png",
+   "arm-day/115.png",
+   "arm-day/116.png",
+   "arm-day/117.png",
+   "arm-day/118.png",
+   "arm-day/119.png",
+   "arm-day/120.png",
+   "arm-day/121.png",
+   "arm-day/122.png",
+   "arm-day/123.png",
+   "arm-day/124.png",
+   "arm-day/125.png",
+   "arm-day/126.png",
+   "arm-day/127.png",
+   "arm-day/128.png",
+   "arm-day/129.png",
+   "arm-day/130.png",
+   "arm-day/131.png",
+   "arm-day/132.png",
+   "arm-day/133.png",
+   "arm-day/134.png",
+   "arm-day/135.png",
+   "arm-day/136.png",
+   "arm-day/137.png",
+   "arm-day/138.png",
+   "arm-day/139.png",
+   "arm-day/140.png",
+   "arm-day/141.png",
+   "arm-day/142.png",
+   "arm-day/143.png",
+   "arm-day/144.png",
+   "arm-day/145.png",
+   "arm-day/146.png",
+   "arm-day/147.png",
+   "arm-day/148.png",
+   "arm-day/149.png",
+   "arm-day/150.png",
+   "arm-day/151.png",
+   "arm-day/152.png",
+   "arm-day/153.png",
+   "arm-day/154.png",
+   "arm-day/155.png",
+   "arm-day/156.png",
+   "arm-day/157.png",
+   "arm-day/158.png",
+   "arm-day/159.png",
+   "arm-day/160.png",
+   "arm-day/161.png",
+   "arm-day/162.png",
+   "arm-day/163.png",
+   "arm-day/164.png",
+   "arm-day/165.png",
+   "arm-day/166.png",
+   "arm-day/167.png",
+   "arm-day/168.png",
+   "arm-day/169.png",
+   "arm-day/170.png",
+   "arm-day/171.png",
+   "arm-day/172.png",
+   "arm-day/173.png",
+   "arm-day/174.png",
+   "arm-day/175.png",
+   "arm-day/176.png",
+   "arm-day/177.png",
+   "arm-day/178.png",
+   "arm-day/179.png",
+   "arm-day/180.png",
+   "arm-day/181.png",
+   "arm-day/182.png",
+   "arm-day/183.png",
+   "arm-day/184.png",
+   "arm-day/185.png",
+   "arm-day/186.png",
+   "arm-day/187.png",
+   "arm-day/188.png",
+   "arm-day/189.png",
+   "arm-day/190.png",
+   "arm-day/191.png",
+   "arm-day/192.png",
+   "arm-day/193.png",
+   "arm-day/194.png",
+   "arm-day/195.png",
+   "arm-day/196.png",
+   "arm-day/197.png",
+   "arm-day/198.png",
+   "arm-day/199.png",
+   "arm-day/200.png",
+   "arm-day/201.png",
+   "arm-day/202.png",
+   "arm-day/203.png",
+   "arm-day/204.png",
+   "arm-day/205.png",
+   "arm-day/206.png",
+   "arm-day/207.png",
+   "arm-day/208.png",
+   "arm-day/209.png",
+   "arm-day/210.png",
+   "arm-day/211.png",
+   "arm-day/212.png",
+   "arm-day/213.png",
+   "arm-day/214.png",
+   "arm-day/215.png",
+   "arm-day/216.png",
+   "arm-day/217.png",
+   "arm-day/218.png",
+   "arm-day/219.png",
+   "arm-day/220.png",
+   "arm-day/221.png",
+   "arm-day/222.png",
+   "arm-day/223.png",
+   "arm-day/224.png",
+   "arm-day/225.png",
+   "arm-day/226.png",
+   "arm-day/227.png"
+  ],
+  "hours": "day/hours.heic"
+ }
+}

@@ -39,6 +39,8 @@ public struct SceneLayout: Codable, Sendable, Equatable {
         case plain
         /// A train ticket, with a stub on the right that tears off.
         case ticket
+        /// A plant label: a plate for the words, on a stake that goes into the soil.
+        case plant
     }
 
     /// A window with the view going by outside: a still picture, and strips sliding past in front
@@ -77,6 +79,30 @@ public struct SceneLayout: Codable, Sendable, Equatable {
         public var closed: String
     }
 
+    /// A whole day passing outside (`DayClock`): the room lit by one thing at a time, which the app
+    /// adds up for the hour. The plate shows the scene as it is with the day standing still.
+    public struct Day: Codable, Sendable, Equatable {
+        public struct Layer: Codable, Sendable, Equatable {
+            public var file: String
+            /// What the light was multiplied by before it was stored.
+            public var gain: Double
+        }
+        /// The average light one part of the picture gets from each layer: linear red, green, blue.
+        public struct Place: Codable, Sendable, Equatable {
+            public var lamps, left, right, dome, window: [Double]
+        }
+        /// `lamps`, `left`, `right`, `dome` and `window`.
+        public var layers: [String: Layer]
+        /// Where song cards lie, and where lyrics go.
+        public var table, wall: Place
+        /// Like the pile's own light, at noon.
+        public var pileLight: String
+        /// The tonearm at noon, frame for frame.
+        public var arm: [String]
+        /// Small square pictures of the scene at every half hour from midnight, side by side, for Settings.
+        public var hours: String?
+    }
+
     public var version: Int
     public var image: [Int]
     public var plate: String
@@ -102,6 +128,8 @@ public struct SceneLayout: Codable, Sendable, Equatable {
     public var scenery: Scenery?
     /// Curtains that close when the music pauses; `nil` if the scene has none.
     public var curtains: Curtains?
+    /// A day passing outside; `nil` if the scene has none.
+    public var day: Day?
     /// Where past song cards are tossed; `nil` if the scene has no card.
     public var pile: Pile?
 

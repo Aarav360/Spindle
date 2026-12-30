@@ -17,7 +17,17 @@ final class CardPileLayer {
     private let pile: SceneLayout.Pile
     private let camera: SceneCamera
     private let assets: SceneAssets
-    private var shown: [Int: (card: CALayer, shadow: CALayer)] = [:]
+    private var shown: [Int: (card: CALayer, shadow: CALayer, noon: CALayer?)] = [:]
+    /// How far the cards are from the scene's own light (0) to noon (1), for scenes with a moving day.
+    var daylight = 0.0 {
+        didSet {
+            guard daylight != oldValue else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for card in shown.values { card.noon?.opacity = Float(daylight) }
+            CATransaction.commit()
+        }
+    }
     private var order: [Int] = []
     private let shadowImage: CGImage?
 
@@ -90,7 +100,16 @@ final class CardPileLayer {
         face.contents = lit
         layer.addSublayer(shadow)
         layer.addSublayer(face)
-        shown[card.id] = (face, shadow)
+        var noon: CALayer?
+        if let map = assets.dayPileLight {   // the same card in daylight, laid over it as the day comes
+            let l = CALayer()
+            Self.prepare(l, size: texture)
+            l.contents = cardImage(card) { [self] u, v in light(at: rest.point(u, v, size: pile.cardSize), from: map) }
+            l.opacity = Float(daylight)
+            face.addSublayer(l)
+            noon = l
+        }
+        shown[card.id] = (face, shadow, noon)
         order.append(card.id)
 
         CATransaction.begin()
@@ -263,8 +282,8 @@ final class CardPileLayer {
     }
 
     /// Card stock lying flat at `p`, as the render lit it.
-    private func light(at p: SIMD3<Double>) -> SIMD3<Float> {
-        guard let map = assets.pileLight else { return SIMD3(225, 214, 190) }
+    private func light(at p: SIMD3<Double>, from noon: PixelMap? = nil) -> SIMD3<Float> {
+        guard let map = noon ?? assets.pileLight else { return SIMD3(225, 214, 190) }
         let a = pile.lightArea
         let x = (p.x - a[0]) / (a[2] - a[0]) * Double(map.width)
         let y = (a[3] - p.y) / (a[3] - a[1]) * Double(map.height)

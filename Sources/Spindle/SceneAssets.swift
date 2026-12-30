@@ -25,6 +25,23 @@ final class SceneAssets {
     }
 
     private var armCache: [Int: CGImage] = [:]
+    private var dayArmCache: [Int: CGImage] = [:]
+
+    /// The pictures a moving day is made of, shared by every display and let go with the last one.
+    private weak var sharedDayRoom: DayRoom?
+    /// Where the day has got to, so it carries on when the windows are made again.
+    var daySecond: Double?
+    func dayRoom() -> DayRoom? {
+        if let room = sharedDayRoom { return room }
+        guard let day = layout.day else { return nil }
+        let room = DayRoom(day, base: base)
+        sharedDayRoom = room
+        return room
+    }
+
+    /// How card stock lying where the card pile goes is lit at noon, for scenes with a moving day.
+    private(set) lazy var dayPileLight: PixelMap? = layout.day
+        .flatMap { Self.image(base.appending(path: $0.pileLight), cache: false) }.flatMap { PixelMap($0) }
 
     private init(base: URL, layout: SceneLayout, plate: CGImage) {
         self.base = base
@@ -154,15 +171,39 @@ final class SceneAssets {
     }
 
     /// The tonearm frame at `index`. Keeps the last few, which covers a swing in either direction.
-    func armFrame(_ index: Int) -> CGImage? {
-        guard layout.arm.frames.indices.contains(index) else { return nil }
-        if let hit = armCache[index] { return hit }
-        guard let img = Self.image(base.appending(path: layout.arm.frames[index].file)) else { return nil }
-        if armCache.count >= 6, let far = armCache.keys.max(by: { abs($0 - index) < abs($1 - index) }) {
-            armCache[far] = nil
+    /// `daylight` runs from the scene's own light (0) to noon (1), for scenes with a moving day.
+    func armFrame(_ index: Int, daylight: Double = 0) -> CGImage? {
+        guard daylight > 0, let day = layout.day, day.arm.indices.contains(index) else {
+            return armFrame(index, layout.arm.frames.map(\.file), &armCache)
         }
-        armCache[index] = img
+        let noon = armFrame(index, day.arm, &dayArmCache)
+        guard daylight < 1 else { return noon }
+        return Self.blend(armFrame(index, layout.arm.frames.map(\.file), &armCache), noon, daylight)
+    }
+
+    private func armFrame(_ index: Int, _ files: [String], _ cache: inout [Int: CGImage]) -> CGImage? {
+        guard files.indices.contains(index) else { return nil }
+        if let hit = cache[index] { return hit }
+        guard let img = Self.image(base.appending(path: files[index])) else { return nil }
+        if cache.count >= 6, let far = cache.keys.max(by: { abs($0 - index) < abs($1 - index) }) {
+            cache[far] = nil
+        }
+        cache[index] = img
         return img
+    }
+
+    /// A picture `t` of the way from `a` to `b`, see-through parts included.
+    private static func blend(_ a: CGImage?, _ b: CGImage?, _ t: Double) -> CGImage? {
+        guard let a, let b, let ctx = CGContext(data: nil, width: a.width, height: a.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return a ?? b }
+        let r = CGRect(x: 0, y: 0, width: a.width, height: a.height)
+        ctx.setBlendMode(.plusLighter)   // the two shares simply add up
+        ctx.setAlpha(1 - t)
+        ctx.draw(a, in: r)
+        ctx.setAlpha(t)
+        ctx.draw(b, in: r)
+        return ctx.makeImage()
     }
 
     nonisolated static func image(_ url: URL, decodeNow: Bool = true, cache: Bool = true) -> CGImage? {

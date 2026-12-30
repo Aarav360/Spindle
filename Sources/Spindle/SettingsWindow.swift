@@ -122,7 +122,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// Extra words the search matches.
     var keywords: [String] {
         switch self {
-        case .scene: return ["room", "late night", "close-up", "night train", "curtains", "wallpaper", "background"]
+        case .scene: return ["room", "late night", "close-up", "night train", "curtains", "greenhouse", "plants", "sky", "day", "sunset", "dusk", "time", "clock", "cycle", "wallpaper", "background"]
         case .music: return ["kaset", "youtube", "apple music", "spotify", "player", "source", "app"]
         case .nowPlaying: return ["song", "card", "pile", "sleeves", "recently played"]
         case .lyrics: return ["lyrics", "subtitles", "wall", "font", "size", "colour", "color", "shadow", "glow",
@@ -200,6 +200,11 @@ final class SettingsModel {
     @ObservationIgnored private var styleSent = 0.0
     var songCard: Bool { didSet { settings.showSongCard = songCard; changed() } }
     var closeCurtains: Bool { didSet { settings.closeCurtains = closeCurtains; changed() } }
+    var skyMode: SkyMode { didSet { settings.skyMode = skyMode; styleChanged() } }
+    /// The Greenhouse at every half hour, for its sky choices.
+    @ObservationIgnored private(set) lazy var skyPictures = DayPictures.load(named: SceneChoice.greenhouse.rawValue)
+    /// The hour a still sky stays at. The desktop follows as it changes.
+    var skyHour: Double { didSet { if skyHour != oldValue { settings.skyHour = skyHour; styleChanged() } } }
     var musicSource: MusicSource { didSet { settings.musicSource = musicSource; changed() } }
     /// Each app's own icon, for the ones installed.
     let appIcons: [MusicApp: NSImage]
@@ -222,6 +227,8 @@ final class SettingsModel {
         wallStyle = settings.wallLyricStyle
         songCard = settings.showSongCard
         closeCurtains = settings.closeCurtains
+        skyMode = settings.skyMode
+        skyHour = settings.skyHour
         musicSource = settings.musicSource
         var icons: [MusicApp: NSImage] = [:]
         for app in MusicApp.allCases {
@@ -399,9 +406,24 @@ struct SettingsView: View {
                     .clipped()
                     sceneCard("night-train", "Night Train", "A sleeper cabin, mountains going by",
                               selected: model.sceneFolder == "night-train")
+                    VStack(spacing: 10) {
+                        sceneCard("greenhouse", "Greenhouse", "Leafy plants, a day going by", selected: inGreenhouse)
+                        if inGreenhouse {
+                            skyPictures.transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                    }
+                    .clipped()
                 }
-                .animation(.easeOut(duration: 0.2), value: model.inRoom)
+                .animation(.easeOut(duration: 0.2), value: model.sceneFolder)
                 .padding(.vertical, 4)
+                if inGreenhouse {
+                    Divider()
+                    if model.skyMode == .fixed {
+                        SkyTimeRow(model: model)
+                    } else {
+                        Note("\(model.skyMode.title): \(model.skyMode.detail)")
+                    }
+                }
             }
             Card(title: "Your own wallpaper") {
                 Row(symbol: "macwindow", tint: .teal, title: "Just the turntable, on my wallpaper",
@@ -598,31 +620,57 @@ struct SettingsView: View {
     private var roomLookPictures: some View {
         HStack(alignment: .top, spacing: 8) {
             ForEach(Self.roomLooks, id: \.folder) { look in
-                let selected = model.sceneFolder == look.folder
-                Button {
+                smallPicture(look.title, selected: model.sceneFolder == look.folder) {
                     model.sceneFolder = look.folder
-                } label: {
-                    VStack(spacing: 4) {
-                        Color.secondary.opacity(0.2)
-                            .overlay {
-                                if let image = model.thumbnails[look.folder] {
-                                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-                                }
-                            }
-                            .frame(height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6)
-                                .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
-                        Text(look.title).font(.caption.weight(selected ? .semibold : .regular))
-                            .foregroundStyle(selected ? Color.accentColor : .secondary)
+                } picture: {
+                    if let image = model.thumbnails[look.folder] {
+                        Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .disabled(model.thumbnails[look.folder] == nil)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+    }
+
+    private var inGreenhouse: Bool { model.sceneFolder == "greenhouse" }
+
+    /// What the sky outside the Greenhouse can do, under its picture.
+    private var skyPictures: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(SkyMode.allCases) { mode in
+                smallPicture(mode.shortTitle, selected: model.skyMode == mode) {
+                    model.skyMode = mode
+                } picture: {
+                    SkyPicture(mode: mode, hour: model.skyHour, pictures: model.skyPictures)
+                }
+                .help(mode.title)
+                .accessibilityLabel(mode.title)
+                .accessibilityHint(mode.detail)
+            }
+        }
+    }
+
+    /// One of the small squares under a scene that comes in several versions.
+    private func smallPicture(_ title: String, selected: Bool, choose: @escaping () -> Void,
+                              @ViewBuilder picture: () -> some View) -> some View {
+        Button(action: choose) {
+            VStack(spacing: 4) {
+                Color.secondary.opacity(0.2)
+                    .overlay(content: picture)
+                    .frame(height: 48)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 2 : 1))
+                Text(title).font(.caption.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minWidth: 0, maxWidth: .infinity)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func sceneCard(_ folder: String, _ title: String, _ detail: String, selected: Bool) -> some View {
@@ -639,7 +687,7 @@ struct SettingsView: View {
                     }
                 }
                 .frame(height: 118)
-                .frame(maxWidth: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity)   // from 0, so three fit side by side: the picture is cropped instead
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8)
                     .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: selected ? 3 : 1))
@@ -672,6 +720,136 @@ struct Card<Content: View>: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .quaternarySystemFill)))
             if let footer { Note(footer).padding(.horizontal, 4) }
         }
+    }
+}
+
+/// A sky choice as a picture of the Greenhouse: the day in four slices from dawn to night, the
+/// Greenhouse as it is now under a clock that tells the time, or as it stays at the chosen hour.
+struct SkyPicture: View {
+    var mode: SkyMode
+    /// The hour a still sky stays at.
+    var hour: Double
+    /// One for every half hour from midnight.
+    var pictures: [CGImage]
+
+    private static let slices: [Double] = [6.5, 12, 18.5, 23.5]
+
+    var body: some View {
+        switch mode {
+        case .cycle:
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    ForEach(Array(Self.slices.enumerated()), id: \.offset) { i, hour in
+                        // Each a whole picture, cut to its slice, so the plants carry on from one to the next.
+                        greenhouse(at: hour)
+                            .frame(width: g.size.width, height: g.size.height)
+                            .mask(alignment: .leading) {
+                                Rectangle().frame(width: g.size.width / 4).offset(x: g.size.width / 4 * CGFloat(i))
+                            }
+                    }
+                }
+            }
+            .overlay(alignment: .bottomTrailing) { badge("arrow.clockwise") }
+        case .clock:
+            TimelineView(.everyMinute) { now in
+                let hour = SkyTime.hour(of: now.date)
+                greenhouse(at: hour).overlay(alignment: .bottomTrailing) { ClockFace(hour: hour).frame(width: 22, height: 22).padding(3) }
+            }
+        case .fixed:
+            greenhouse(at: hour).overlay(alignment: .bottomTrailing) { badge("pause.fill") }
+        }
+    }
+
+    @ViewBuilder
+    private func greenhouse(at hour: Double) -> some View {
+        if pictures.isEmpty {
+            Color.clear
+        } else {
+            let i = Int((hour / 24 * Double(pictures.count)).rounded()) % pictures.count
+            Color.clear.overlay { Image(decorative: pictures[i], scale: 2).resizable().aspectRatio(contentMode: .fill) }.clipped()
+        }
+    }
+
+    private func badge(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(.black.opacity(0.6)))
+            .padding(3)
+    }
+}
+
+/// A little clock with its hands at `hour`.
+private struct ClockFace: View {
+    var hour: Double
+
+    var body: some View {
+        GeometryReader { g in
+            let r = min(g.size.width, g.size.height) / 2
+            ZStack {
+                Circle().fill(.white)
+                Circle().strokeBorder(.black.opacity(0.75), lineWidth: 1.5)
+                hand(length: r * 0.45, width: 2, turn: hour / 12)
+                hand(length: r * 0.68, width: 1.25, turn: hour)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func hand(length: CGFloat, width: CGFloat, turn: Double) -> some View {
+        Capsule().fill(.black).frame(width: width, height: length)
+            .offset(y: -length / 2)
+            .rotationEffect(.degrees(turn.truncatingRemainder(dividingBy: 1) * 360))
+    }
+}
+
+/// The time the Greenhouse stays at, when its sky stands still.
+struct SkyTimeRow: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Stay at")
+            VStack(spacing: 4) {
+                LinearGradient(colors: Self.skies, startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 10)
+                    .clipShape(Capsule())
+                    .padding(.horizontal, 8)   // the ends of the slider's travel
+                    .accessibilityHidden(true)
+                Slider(value: Binding(get: { model.skyHour }, set: { model.skyHour = Self.toFiveMinutes($0) }), in: 0...Self.last)
+                    .accessibilityLabel("Time of day")
+                    .accessibilityValue(date.wrappedValue.formatted(date: .omitted, time: .shortened))
+            }
+            DatePicker("Time of day", selection: date, displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .datePickerStyle(.stepperField)
+                .fixedSize()
+        }
+    }
+
+    /// The slider ends just before midnight comes round again.
+    private static let last = 24 - 5.0 / 60
+
+    private static func toFiveMinutes(_ hour: Double) -> Double { min((hour * 12).rounded() / 12, last) }
+
+    /// The hour as a time today, for the time field. Set by hours and minutes rather than by adding
+    /// seconds to midnight, which would be an hour off on the days the clocks change.
+    private var date: Binding<Date> {
+        Binding {
+            let minutes = Int((model.skyHour * 60).rounded()) % 1440
+            return Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
+        } set: {
+            let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+            model.skyHour = Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60
+        }
+    }
+
+    /// The sky's colour through the day, for the strip over the slider.
+    private static let skies: [Color] = (0...48).map { half in
+        let c = DayLight(hour: Double(half) / 2).mid
+        func part(_ v: Double) -> Double { pow(v, 1 / 2.2) }
+        return Color(red: part(c.x), green: part(c.y), blue: part(c.z))
     }
 }
 

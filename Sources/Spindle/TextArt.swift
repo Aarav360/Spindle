@@ -109,7 +109,11 @@ enum TextArt {
     /// The printed song card: title and artist in dark ink on white (the card's own colour
     /// comes from the render underneath, through the multiply).
     static func card(title: String, artist: String, size: CGSize, style: SceneLayout.CardStyle = .plain) -> CGImage? {
-        if style == .ticket { return ticket(title: title, artist: artist, size: size) }
+        switch style {
+        case .plain: break
+        case .ticket: return ticket(title: title, artist: artist, size: size)
+        case .plant: return plantLabel(title: title, artist: artist, size: size)
+        }
         let ink = NSColor(srgbRed: 0.17, green: 0.12, blue: 0.09, alpha: 1)
         let faint = NSColor(srgbRed: 0.45, green: 0.36, blue: 0.29, alpha: 1)
         let u = size.height / 100
@@ -211,6 +215,75 @@ enum TextArt {
 
     /// Where the stub starts, across the ticket: `TICKET_STUB` in `art/scene/build_scene.py`.
     private static let ticketStub: CGFloat = 0.76
+
+    /// The song card as a gardener's plant label: the title as the plant's name and the artist in
+    /// italics beneath, as its Latin name would be, with a little sprig between. The words go on
+    /// the plate; the stake below it stays blank.
+    static func plantLabel(title: String, artist: String, size: CGSize) -> CGImage? {
+        let ink = NSColor(srgbRed: 0.13, green: 0.15, blue: 0.11, alpha: 1)
+        let green = NSColor(srgbRed: 0.20, green: 0.36, blue: 0.17, alpha: 1)
+        let w = Int(size.width), h = Int(size.height)
+        guard w > 0, h > 0, let ctx = CGContext(
+            data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fill(CGRect(origin: .zero, size: size))
+
+        let foot = size.height * plantPlate
+        let plate = CGRect(x: 0, y: foot, width: size.width, height: size.height - foot)
+        let u = plate.height / 100
+        ctx.setStrokeColor(green.cgColor)
+        ctx.setLineWidth(1.2 * u)
+        ctx.addPath(CGPath(roundedRect: plate.insetBy(dx: 6 * u, dy: 6 * u), cornerWidth: 8 * u, cornerHeight: 8 * u, transform: nil))
+        ctx.strokePath()
+        guard !title.isEmpty else { return ctx.makeImage() }
+
+        // The sprig, near the top: a stem lying on its side with pairs of leaves.
+        let y = plate.maxY - 19 * u
+        ctx.setLineCap(.round)
+        ctx.setLineWidth(1.0 * u)
+        ctx.move(to: CGPoint(x: plate.midX - 17 * u, y: y))
+        ctx.addLine(to: CGPoint(x: plate.midX + 13 * u, y: y))
+        ctx.strokePath()
+        ctx.setFillColor(green.cgColor)
+        func leaf(at p: CGPoint, angle: CGFloat, length: CGFloat) {
+            ctx.saveGState()
+            ctx.translateBy(x: p.x, y: p.y)
+            ctx.rotate(by: angle)
+            ctx.move(to: .zero)
+            ctx.addQuadCurve(to: CGPoint(x: length, y: 0), control: CGPoint(x: length * 0.45, y: length * 0.42))
+            ctx.addQuadCurve(to: .zero, control: CGPoint(x: length * 0.45, y: -length * 0.42))
+            ctx.fillPath()
+            ctx.restoreGState()
+        }
+        for k in 0..<4 {
+            let x = plate.midX + (CGFloat(k) * 7 - 12) * u
+            for side in [CGFloat(1), -1] { leaf(at: CGPoint(x: x, y: y), angle: side * 0.85, length: (10 - CGFloat(k)) * u) }
+        }
+        leaf(at: CGPoint(x: plate.midX + 12 * u, y: y), angle: 0, length: 8 * u)
+
+        let words = CGRect(x: plate.minX, y: plate.minY + 8 * u, width: plate.width, height: 64 * u)
+        let width = plate.width - 28 * u
+        let s = NSMutableAttributedString()
+        let titleSize = fittingSize(title, width: width, lines: 2, largest: 20 * u, smallest: 9 * u) {
+            serif($0, weight: .bold)
+        }
+        s.append(NSAttributedString(string: title, attributes: [
+            .font: serif(titleSize, weight: .bold), .foregroundColor: ink, .paragraphStyle: paragraph(.center)]))
+        if !artist.isEmpty {
+            let artistSize = fittingSize(artist, width: width, lines: 1, largest: 13 * u, smallest: 8 * u) {
+                serif($0, italic: true)
+            }
+            s.append(NSAttributedString(string: "\n" + artist, attributes: [
+                .font: serif(artistSize, italic: true), .foregroundColor: green, .paragraphStyle: paragraph(.center)]))
+        }
+        if let picture = image(s, size: words.size, inset: 12 * u, background: nil) { ctx.draw(picture, in: words) }
+        return ctx.makeImage()
+    }
+
+    /// Where the plate starts, up the plant label: `PLANT_PLATE` in `art/scene/build_scene.py`.
+    private static let plantPlate: CGFloat = 0.30
 
     /// The same number for the same song every time (Swift's own hashes change every launch).
     private static func ticketNumber(title: String, artist: String) -> Int {

@@ -19,7 +19,8 @@ enum SpindleApp {
 ///   --demo playing|paused   fake a song instead of reading Kaset (leaves your music alone)
 ///   --snapshot out.png      render the turntable with current data to a PNG and quit
 ///   --front                 float the turntable above all windows (to watch or measure it)
-///   --scene NAME            listening-room, late-night, close-up, night-train or turntable-only, just this run
+///   --scene NAME            listening-room, late-night, close-up, night-train, greenhouse or
+///                           turntable-only, just this run
 ///   --lyrics STYLE          off, subtitles or wall, just this run
 ///   --lyric TEXT            show this as the lyric line (for snapshots)
 ///   --demo-song T/A/SECS    the demo's title, artist and length, e.g. to try lyrics
@@ -29,6 +30,9 @@ enum SpindleApp {
 ///   --demo-pile N           with --demo: start with N song cards already tossed beside the stand
 ///   --settings [SECTION]    open the Settings window at launch (scene, nowPlaying, desktop, …)
 ///   --open-curtains         keep the Night Train's curtains open when paused, just this run
+///   --sky NAME              the Greenhouse's sky, just this run: cycle, clock or fixed
+///   --hour H                the hour (0-24, e.g. 13.5) a fixed sky stays at, or a cycle starts at
+///   --day-pictures FILE     draw the small pictures of the Greenhouse's day that Settings shows, and quit
 ///   --hide-icons            cover the desktop icons and widgets, just this run
 ///   --lyric-style JSON      the wall lyric's look, just this run, e.g. '{"shadow":"glow","size":1.3}'
 ///                           (keys as in WallLyricStyle; anything left out is the default)
@@ -39,6 +43,7 @@ enum SpindleApp {
 struct LaunchOptions {
     var demo: PlaybackState?
     var snapshotPath: String?
+    var dayPicturesPath: String?
     var front = false
     var scene: String?
     var lyrics: LyricsStyle?
@@ -53,12 +58,14 @@ struct LaunchOptions {
     /// Settings given on the command line don't change the saved ones.
     var hideIcons = false
     var openCurtains = false
+    var sky: SkyMode?
+    var hour: Double?
     var lyricStyle: WallLyricStyle?
     var pausedLyrics: PausedLyrics?
     var source: MusicSource?
     var followMusicTab = false
     var overridesSettings: Bool {
-        scene != nil || lyrics != nil || hideIcons || openCurtains || lyricStyle != nil || pausedLyrics != nil || source != nil
+        scene != nil || lyrics != nil || hideIcons || openCurtains || sky != nil || hour != nil || lyricStyle != nil || pausedLyrics != nil || source != nil
     }
 
     init(_ args: [String] = CommandLine.arguments) {
@@ -68,6 +75,7 @@ struct LaunchOptions {
         }
         demo = value(after: "--demo").flatMap(PlaybackState.init(rawValue:))
         snapshotPath = value(after: "--snapshot")
+        dayPicturesPath = value(after: "--day-pictures")
         front = args.contains("--front")
         scene = value(after: "--scene")
         lyrics = value(after: "--lyrics").flatMap(LyricsStyle.init(rawValue:))
@@ -80,6 +88,8 @@ struct LaunchOptions {
         settingsPage = value(after: "--settings").flatMap { $0.hasPrefix("--") ? nil : $0 }
         hideIcons = args.contains("--hide-icons")
         openCurtains = args.contains("--open-curtains")
+        sky = value(after: "--sky").flatMap(SkyMode.init(rawValue:))
+        hour = value(after: "--hour").flatMap(Double.init).flatMap { (0...24).contains($0) ? $0 : nil }
         lyricStyle = value(after: "--lyric-style").flatMap { try? JSONDecoder().decode(WallLyricStyle.self, from: Data($0.utf8)) }
         pausedLyrics = value(after: "--paused-lyrics").flatMap { try? JSONDecoder().decode(PausedLyrics.self, from: Data($0.utf8)) }
         source = value(after: "--source").flatMap(MusicSource.init(rawValue:))
@@ -111,6 +121,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var browserPanel: BrowserPanel!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let path = options.dayPicturesPath {
+            let done = SceneAssets.load(named: SceneChoice.greenhouse.rawValue).map { DayPictures.write($0, to: path) } ?? false
+            exit(done ? 0 : 1)
+        }
         Migration.copyTurntableSettings()   // before anything reads a setting
         assets = loadAssets()
         shownSource = settings.musicSource
@@ -208,14 +222,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let l = options.lyrics { s.lyrics = l }
         if options.hideIcons { s.hideDesktopIcons = true }
         if options.openCurtains { s.closeCurtains = false }
+        if let sky = options.sky { s.skyMode = sky }
+        if let hour = options.hour { s.skyHour = hour }
         if let style = options.lyricStyle { s.wallLyricStyle = style }
         if let paused = options.pausedLyrics { s.pausedLyrics = paused }
         if let source = options.source { s.musicSource = source }
         return s
     }
 
+    private var sky: SkyTime {
+        switch settings.skyMode {
+        case .cycle: return .cycle(from: options.hour)
+        case .clock: return .clock
+        case .fixed: return .fixed(settings.skyHour)
+        }
+    }
+
     private var sceneOptions: SceneOptions {
-        SceneOptions(songCard: settings.showSongCard, curtains: settings.closeCurtains, lyrics: settings.lyrics,
+        SceneOptions(songCard: settings.showSongCard, curtains: settings.closeCurtains, sky: sky,
+                     lyrics: settings.lyrics,
                      wallLyric: settings.wallLyricStyle, paused: settings.pausedLyrics)
     }
 
@@ -257,7 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.notice("settings: scene \(self.loadedFolder ?? "none", privacy: .public), lyrics \(self.settings.lyrics.rawValue, privacy: .public), card \(self.settings.showSongCard, privacy: .public), hidden displays \(self.shownDisplays.count, privacy: .public)")
     }
 
-    /// The lyric's look or its paused behaviour changed: just redraw it (this runs many times a
+    /// The lyric's look, its paused behaviour or the sky's time changed: just redraw it (this runs many times a
     /// second while a slider moves, so none of `settingsChanged`'s other work).
     private func lyricLookChanged() {
         windows.options = sceneOptions

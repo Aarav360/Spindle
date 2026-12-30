@@ -8,6 +8,8 @@
 #   late-night       the same room lit only by the lamp and candles
 #   close-up         closer in on the turntable and the song card
 #   night-train      a sleeper compartment at night
+#   greenhouse       a potting bench under glass at dusk, and its light in layers for the moving
+#                    day (another set of tonearm frames and five more pictures; needs Xcode)
 #   turntable-only   just the turntable, transparent, for "on my wallpaper"
 #                    (shares the listening room's camera and tonearm frames)
 #
@@ -20,7 +22,7 @@ B=/Applications/Blender.app/Contents/MacOS/Blender
 LOGS="${TMPDIR:-/tmp}/turntable-export"
 mkdir -p "$LOGS"
 scenes=("$@")
-(( ${#scenes} )) || scenes=(listening-room late-night close-up night-train turntable-only)
+(( ${#scenes} )) || scenes=(listening-room late-night close-up night-train greenhouse turntable-only)
 
 PARTS=3   # Blender runs sharing the tonearm (or curtain) frames of a scene
 arm() { parts arm "$@"; }
@@ -64,6 +66,9 @@ for s in $scenes; do
     close-up)       arm $s --framing close --mood evening && run $s --framing close --mood evening && heic $s ;;
     night-train)    arm $s --place train --framing wide && curtains $s --place train --framing wide \
                       && run $s --place train --framing wide && heic $s && curtains_heic $s ;;
+    greenhouse)     arm $s --place greenhouse --framing wide && run $s --place greenhouse --framing wide && heic $s \
+                      && arm $s --place greenhouse --framing wide --arm-day \
+                      && run $s --place greenhouse --framing wide --day-only ;;
     turntable-only)
       [[ -d App/Scenes/listening-room/arm ]] || { echo "export listening-room first"; exit 1; }
       mkdir -p "App/Scenes/$s" && cp -R App/Scenes/listening-room/arm "App/Scenes/$s/arm"   # so --resume skips them
@@ -74,5 +79,10 @@ for s in $scenes; do
     *) echo "unknown scene: $s"; exit 1 ;;
   esac
   python3 scripts/pack-scene.py "App/Scenes/$s"
+  if [[ $s == greenhouse ]]; then   # small pictures of its day for Settings, drawn by the app from what was just packed
+    swift run -c release Spindle --day-pictures "$PWD/App/Scenes/$s/day/hours.png"
+    sips -s format heic -s formatOptions 85 "App/Scenes/$s/day/hours.png" --out "App/Scenes/$s/day/hours.heic" >/dev/null
+    rm "App/Scenes/$s/day/hours.png"
+  fi
 done
 du -sh App/Scenes/*

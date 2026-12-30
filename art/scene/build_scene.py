@@ -1,7 +1,7 @@
 """Builds a scene from scratch and renders one framing.
 
 The turntable, sleeves, song card and export are shared; what is around them comes from
-`listening_room.py` or `night_train.py`, picked with --place.
+`listening_room.py`, `night_train.py` or `greenhouse.py`, picked with --place.
 
 Everything is made from primitives and procedural materials, plus a few CC0 Poly Haven
 wood and plaster scans from art/textures. Sleeve covers and prints are generated here.
@@ -9,7 +9,7 @@ wood and plaster scans from art/textures. Sleeve covers and prints are generated
 Run with Blender (no window):
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
       --python art/scene/build_scene.py -- --framing wide --out /path/out.png \
-      [--res 1280x800] [--samples 96] [--place room|train] [--mood evening|late|day] [--save scene.blend]
+      [--res 1280x800] [--samples 96] [--place room|train|greenhouse] [--mood evening|late|day] [--save scene.blend]
 
 Units are metres. Z is up; the camera looks toward +Y at the back wall.
 """
@@ -26,13 +26,13 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
-ap.add_argument("--place", choices=["room", "train"], default="room")
+ap.add_argument("--place", choices=["room", "train", "greenhouse"], default="room")
 ap.add_argument("--framing", choices=["wide", "mid", "close"], default="wide")
 ap.add_argument("--out", required=True)
 ap.add_argument("--res", default="1280x800")
 ap.add_argument("--samples", type=int, default=96)
 ap.add_argument("--save", default=None)
-ap.add_argument("--mood", choices=["evening", "late", "day"], default="evening", help="the room's light; the train is always at night")
+ap.add_argument("--mood", choices=["evening", "late", "day"], default="evening", help="the room's light; the train is always at night, the greenhouse at dusk")
 ap.add_argument("--turntable-only", action="store_true",
                 help="with --export: just the turntable on a transparent background, for wallpaper mode")
 ap.add_argument("--export", default=None, metavar="DIR",
@@ -47,6 +47,11 @@ ap.add_argument("--arm-part", default=None, metavar="I/N",
                      "work; a full export with --resume afterwards picks the frames up")
 ap.add_argument("--arm-step", type=float, default=0.2,
                 help="degrees between tonearm frames (fine steps keep the arm's movement smooth and sharp)")
+ap.add_argument("--arm-day", action="store_true",
+                help="with --arm-part: the greenhouse's tonearm in daylight, into arm-day")
+ap.add_argument("--day-only", action="store_true",
+                help="with --export: only render the greenhouse's light in layers, for the app's moving day, and add it to "
+                     "the scene.json already in DIR (see day_cycle.py)")
 ap.add_argument("--curtains", type=float, default=0.0, help="the train's curtains: 0 drawn back, 1 closed")
 ap.add_argument("--curtain-part", default=None, metavar="I/N",
                 help="with --export: only render every Nth curtain frame, starting at I, like --arm-part")
@@ -92,12 +97,21 @@ PLACES = {
         pile_area=(0.44, -0.212, 0.84, -0.04),
         pile_spot=(0.56, -0.13),
         framings={"wide": ((0.0, -1.78, 1.20), (0.0, 0.03, 0.991), 35, None)}),
+    "greenhouse": dict(
+        file="greenhouse.py", card_style="plant", card_size=(0.150, 0.118), card_at=(0.335, -0.125),
+        wall_text=((-0.29, 0.914), (0.19, 0.914), (0.19, 0.748), (-0.29, 0.748)),   # the fogged middle pane
+        light_area=(0.40, -0.215, 0.90, -0.035),
+        pile_area=(0.44, -0.212, 0.84, -0.04),
+        pile_spot=(0.56, -0.13),
+        framings={"wide": ((0.0, -1.78, 1.20), (0.0, 0.03, 0.991), 35, None)}),
 }
 PLACE = PLACES[args.place]
 if args.framing not in PLACE["framings"]:
     ap.error(f"{args.place} has no {args.framing} framing")
 if args.place == "train":
     MOOD = dict(world=0.02, exposure=-0.15)
+elif args.place == "greenhouse":
+    MOOD = dict(world=0.03, exposure=-0.10)
 
 # ---------------------------------------------------------------- helpers
 
@@ -542,11 +556,12 @@ for i, (dx, lean_i, yaw, kind) in enumerate([(-0.034, LEAN, 0.0, "dots"), (-0.02
     lean_on(o, 0.45 + dx, WALL_Y - i * gap, top_z, lean_i, T, S)
     o.rotation_euler.z = math.radians(yaw)
 
-# A cream card in a little walnut stand, in front of the stack. The app prints the song on it.
+# A cream card in a little walnut stand (in the greenhouse, a plant label in a pot of soil), in front of the stack. The app prints the song on it.
 CW, CH, CT = *PLACE["card_size"], 0.0015
 card_at = Vector((*PLACE["card_at"], top_z))
 card_lean = math.radians(14)
-box("card stand", (0.075, 0.032, 0.016), card_at + Vector((0, 0, 0.008)), walnut, bevel=0.002)
+if PLACE["card_style"] != "plant":
+    box("card stand", (0.075, 0.032, 0.016), card_at + Vector((0, 0, 0.008)), walnut, bevel=0.002)
 card_stock = mat_plain("card stock", (0.88, 0.84, 0.74), rough=0.9)
 
 
@@ -563,10 +578,24 @@ def ticket_outline(w_, h_, steps=10):
     return pts
 
 
+def plant_outline(w_, h_, steps=8):
+    """A plant label's outline: a plate with rounded corners over a pointed stake, in the same
+    form as `ticket_outline`."""
+    foot, r_, half = PLANT_PLATE * h_, 0.010, 0.012
+    pts = [(w_ / 2, 0.0), (w_ / 2 + half, 0.016), (w_ / 2 + half, foot)]
+    for cx_, cy_, a0 in ((w_ - r_, foot + r_, -90), (w_ - r_, h_ - r_, 0), (r_, h_ - r_, 90), (r_, foot + r_, 180)):
+        for k_ in range(steps + 1):
+            t_ = math.radians(a0 + 90 * k_ / steps)
+            pts.append((cx_ + r_ * math.cos(t_), cy_ + r_ * math.sin(t_)))
+    pts += [(w_ / 2 - half, foot), (w_ / 2 - half, 0.016)]
+    return [(x_ / w_, y_ / h_) for x_, y_ in pts]
+
+
+PLANT_PLATE = 0.30   # where the plate starts, up the plant label; `TextArt.plantLabel` prints to match
 TICKET_STUB = 0.76   # where the stub starts, across the ticket; `TextArt.ticket` prints to match
 card_outline = None
-if PLACE["card_style"] == "ticket":
-    card_outline = ticket_outline(CW, CH)
+if PLACE["card_style"] != "plain":
+    card_outline = {"ticket": ticket_outline, "plant": plant_outline}[PLACE["card_style"]](CW, CH)
     mesh = bpy.data.meshes.new("song card")
     bm = bmesh.new()
     rows = [[bm.verts.new(((x_ - 0.5) * CW, y_, (z_ - 0.5) * CH)) for x_, z_ in card_outline] for y_ in (-CT / 2, CT / 2)]
@@ -658,6 +687,8 @@ if not args.export:
 # pile-light.png  card stock lying flat where past song cards are tossed, seen from above
 # view/*.png    the Night Train's sky, and the strips of scenery that slide past the window
 # curtains/*    the Night Train's curtains drawing closed
+# day/*         the greenhouse lit by one thing at a time, for its moving day; arm-day/ and
+#               pile-light-day.png are the tonearm and card stock at noon
 # scene.json    where everything is, in image coordinates (0-1, origin top-left)
 
 import json
@@ -775,7 +806,7 @@ PILE_AREA = PLACE["pile_area"]     # where a card's corners may be
 PILE_SPOT = PLACE["pile_spot"]     # the middle of the pile
 
 
-def export_pile():
+def export_pile(name="pile-light.png"):
     x0, y0, x1, y1 = LIGHT_AREA
     sheet_w, sheet_d = x1 - x0, y1 - y0
     bpy.ops.mesh.primitive_plane_add(size=1, location=((x0 + x1) / 2, (y0 + y1) / 2, top_z + 0.0004))
@@ -795,7 +826,7 @@ def export_pile():
     r.use_border, r.film_transparent = False, False
     scene.cycles.samples = 128
     scene.camera = above
-    render_to(os.path.join(out, "pile-light.png"))
+    render_to(os.path.join(out, name))
     scene.camera = cam
     r.resolution_x, r.resolution_y, r.use_border, r.film_transparent, scene.cycles.samples = saved
     for o in hidden:
@@ -810,7 +841,7 @@ def export_pile():
                  "size": [CW, CH]},
         "area": list(PILE_AREA),
         "spot": list(PILE_SPOT),
-        "light": "pile-light.png",
+        "light": name,
         "lightArea": list(LIGHT_AREA),
     }
 
@@ -966,9 +997,31 @@ if args.curtain_part:
     print("Exported curtain part", args.curtain_part, "to", out)
     raise SystemExit
 
+if args.arm_day or args.day_only:
+    day_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "day_cycle.py")
+    with open(day_file) as f:
+        exec(compile(f.read(), day_file, "exec"))
+
+if args.day_only:
+    path = os.path.join(out, "scene.json")
+    with open(path) as f:
+        existing = json.load(f)
+    day = export_day()
+    light_noon()
+    day["pileLight"] = export_pile("pile-light-day.png")["light"]
+    day["arm"] = [f["file"].replace("arm/", "arm-day/") for f in existing["arm"]["frames"]]
+    day["hours"] = "day/hours.heic"   # drawn by the app itself: see scripts/export-scenes.sh
+    existing["day"] = day
+    with open(path, "w") as f:
+        json.dump(existing, f, indent=1)
+    print("Exported the day to", out)
+    raise SystemExit
+
 if part_of:
     scene.render.film_transparent = True
-    export_arm("arm")
+    if args.arm_day:
+        light_noon()
+    export_arm("arm-day" if args.arm_day else "arm")
     print("Exported arm part", args.arm_part, "to", out)
     raise SystemExit
 
